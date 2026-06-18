@@ -1,0 +1,21 @@
+# Node
+node_modules/
+package-lock.json
+
+# Hardhat
+artifacts/
+cache/
+typechain/
+typechain-types/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# OS
+.DS_Store
+Thumbs.db

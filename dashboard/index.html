@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Trust & Reputation Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="dashboard-container">
+        <header class="dashboard-header">
+            <div class="logo">
+                <div class="glow-orb"></div>
+                <h1>Blockchain Trust <span>Manager</span></h1>
+            </div>
+            <div class="status-indicator">
+                <span class="status-dot live"></span>
+                <span class="status-text">Network: LIVE (127.0.0.1)</span>
+            </div>
+        </header>
+
+        <main class="dashboard-main">
+            <!-- Top Stats Row -->
+            <section class="stats-row">
+                <div class="stat-card glass-panel">
+                    <h3>Total Devices</h3>
+                    <p class="stat-value" id="total-devices">0</p>
+                </div>
+                <div class="stat-card glass-panel">
+                    <h3>Trusted Devices</h3>
+                    <p class="stat-value text-green" id="trusted-devices">0</p>
+                </div>
+                <div class="stat-card glass-panel">
+                    <h3>Isolated (Blacklisted)</h3>
+                    <p class="stat-value text-red" id="isolated-devices">0</p>
+                </div>
+            </section>
+
+            <!-- Device Cards Grid -->
+            <section class="devices-grid" id="devices-grid">
+                <!-- Device cards will be injected here by app.js -->
+            </section>
+
+            <!-- Charts and Logs Row -->
+            <section class="analytics-row">
+                <div class="chart-container glass-panel">
+                    <h2>Reputation History</h2>
+                    <canvas id="reputationChart"></canvas>
+                </div>
+                
+                <div class="event-log glass-panel">
+                    <h2>Recent Events</h2>
+                    <div class="table-container">
+                        <table id="events-table">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Device ID</th>
+                                    <th>Action</th>
+                                    <th>Reputation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="events-body">
+                                <!-- Events injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+    
+    <script src="app.js"></script>
+</body>
+</html>

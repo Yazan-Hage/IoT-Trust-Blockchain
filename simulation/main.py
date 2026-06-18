@@ -1,0 +1,45 @@
+import simpy
+from devices.sensor import IoTDevice
+from trust_model.evaluator import TrustEvaluator
+from web3_client.blockchain_bridge import BlockchainBridge
+import time
+import os
+import json
+
+def main():
+    print("Starting IoT Trust & Reputation Simulation...")
+    RPC_URL = "http://127.0.0.1:8545"
+    
+    # Load contract info
+    deploy_output = "../blockchain/deploy_output.json"
+    if not os.path.exists(deploy_output):
+        print(f"Deployment info not found at {deploy_output}. Please deploy the contract first.")
+        return
+        
+    with open(deploy_output, 'r') as f:
+        deploy_info = json.load(f)
+        
+    CONTRACT_ADDRESS = deploy_info["address"]
+    ABI_PATH = "../blockchain/artifacts/contracts/ReputationManager.sol/ReputationManager.json"
+    
+    try:
+        bridge = BlockchainBridge(RPC_URL, CONTRACT_ADDRESS, ABI_PATH)
+    except Exception as e:
+        print("Blockchain connection failed. Make sure Ganache/Hardhat network is running and contract is deployed.")
+        print(e)
+        return
+
+    evaluator = TrustEvaluator(bridge)
+    
+    env = simpy.Environment()
+    
+    dev1 = IoTDevice(env, "dev_normal", bridge, evaluator, is_malicious=False, is_faulty=False)
+    dev2 = IoTDevice(env, "dev_faulty", bridge, evaluator, is_malicious=False, is_faulty=True)
+    dev3 = IoTDevice(env, "dev_malicious", bridge, evaluator, is_malicious=True, is_faulty=False)
+    
+    print("Running simulation for 50 time steps...")
+    env.run(until=50)
+    print("Simulation complete.")
+
+if __name__ == "__main__":
+    main()
