@@ -32,6 +32,7 @@ def main():
     evaluator = TrustEvaluator(bridge)
     
     env = simpy.Environment()
+    evaluator.env = env
     
     dev1 = IoTDevice(env, "dev_normal", bridge, evaluator, is_malicious=False, is_faulty=False)
     dev2 = IoTDevice(env, "dev_faulty", bridge, evaluator, is_malicious=False, is_faulty=True)

@@ -10,7 +10,76 @@ class TrustEvaluator:
         
         self.VALID_RANGE = (10.0, 28.0)
 
+    def process_external_inputs(self):
+        import json
+        import os
+        dashboard_dir = "/mnt/hgfs/IoT-Trust-Blockchain/dashboard"
+        if not os.path.exists(dashboard_dir):
+            dashboard_dir = "../dashboard"
+            
+        # Check config
+        config_path = os.path.join(dashboard_dir, "config.json")
+        if os.path.exists(config_path):
+            try:
+                with open(config_path, 'r') as f:
+                    config = json.load(f)
+                    if "max_threshold" in config:
+                        new_max = float(config["max_threshold"])
+                        if self.VALID_RANGE[1] != new_max:
+                            self.VALID_RANGE = (self.VALID_RANGE[0], new_max)
+                            print(f"[Evaluator] Config updated. New VALID_RANGE: {self.VALID_RANGE}")
+            except:
+                pass
+
+        # Check commands
+        commands_path = os.path.join(dashboard_dir, "commands.json")
+        if os.path.exists(commands_path):
+            try:
+                with open(commands_path, 'r') as f:
+                    commands = json.load(f)
+                
+                if commands:
+                    for cmd in commands:
+                        if cmd.get("action") == "restore":
+                            dev_id = cmd.get("device_id")
+                            if dev_id in self.reputation_scores:
+                                print(f"[Evaluator] Restoring device {dev_id} to 100!")
+                                self.reputation_scores[dev_id] = self.MAX_REP
+                                self.bridge.update_reputation(dev_id, self.MAX_REP)
+                        elif cmd.get("action") == "add_device":
+                            dev_id = cmd.get("device_id")
+                            print(f"[Evaluator] Spawning new device {dev_id} on the fly!")
+                            if hasattr(self, 'env'):
+                                # Local import to avoid circular dependency
+                                import sys
+                                # Add the parent directory to sys.path just in case
+                                import os
+                                sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                                from devices.sensor import IoTDevice
+                                new_dev = IoTDevice(self.env, dev_id, self.bridge, self, is_malicious=False, is_faulty=False)
+                    
+                    # Clear commands after processing
+                    with open(commands_path, 'w') as f:
+                        json.dump([], f)
+            except:
+                pass
+
+    def log_isolated_status(self, device_id, timestamp):
+        # Even if isolated, we log it so it appears on the dashboard!
+        if device_id not in self.reputation_scores:
+            self.reputation_scores[device_id] = 20 # Show a low score initially if we just discovered it
+            
+        self.history.append({
+            "timestamp": timestamp,
+            "device_id": device_id,
+            "data": 0.0, # Dummy data
+            "reputation": self.reputation_scores[device_id],
+            "isolated": True
+        })
+        self.save_dashboard_data()
+
     def evaluate_data(self, device_id, data_value, timestamp):
+        self.process_external_inputs()
         if device_id not in self.reputation_scores:
             self.reputation_scores[device_id] = self.MAX_REP
 

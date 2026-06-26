@@ -72,6 +72,15 @@ function updateDeviceCards(latestState) {
         const statusText = isIsolated ? 'ISOLATED' : 'TRUSTED';
         const repColor = isIsolated ? 'text-red' : 'text-green';
 
+        let footerContent = `
+            Last Data: ${state.lastData.toFixed(2)} <br>
+            Step: ${state.lastTime}
+        `;
+        
+        if (isIsolated) {
+            footerContent += `<br><button onclick="restoreDevice('${devId}')" style="margin-top: 10px; padding: 0.3rem 0.6rem; border-radius: 6px; border: none; background: var(--accent-green); color: white; cursor: pointer; font-size: 0.8rem; font-weight: 600;">🔄 Restore Device</button>`;
+        }
+
         const card = document.createElement('div');
         card.className = `device-card glass-panel`;
         card.innerHTML = `
@@ -83,8 +92,7 @@ function updateDeviceCards(latestState) {
                 ${state.reputation}
             </div>
             <div class="device-footer" style="color: var(--text-secondary); font-size: 0.9rem;">
-                Last Data: ${state.lastData.toFixed(2)} <br>
-                Step: ${state.lastTime}
+                ${footerContent}
             </div>
         `;
         grid.appendChild(card);
@@ -200,3 +208,65 @@ setInterval(async () => {
 fetchDashboardData().then(data => {
     if (data) processData(data);
 });
+
+// API Calls to Flask Backend
+async function restoreDevice(devId) {
+    try {
+        const response = await fetch('/api/restore', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device_id: devId })
+        });
+        const result = await response.json();
+        if (result.success) {
+            alert(`Restore command sent for ${devId}! Wait for the next simulation step.`);
+        } else {
+            alert('Failed to send restore command.');
+        }
+    } catch (e) {
+        alert('Error connecting to backend.');
+    }
+}
+
+async function updateConfig() {
+    const maxTemp = document.getElementById('threshold-input').value;
+    try {
+        const response = await fetch('/api/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ max_threshold: maxTemp })
+        });
+        const result = await response.json();
+        if (result.success) {
+            alert(`Config applied! Max Temp is now ${maxTemp}.`);
+        } else {
+            alert('Failed to apply config.');
+        }
+    } catch (e) {
+        alert('Error connecting to backend.');
+    }
+}
+
+async function addDevice() {
+    const devId = document.getElementById('new-device-id').value.trim();
+    if (!devId) {
+        alert("Please enter a device ID first!");
+        return;
+    }
+    try {
+        const response = await fetch('/api/add_device', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device_id: devId })
+        });
+        const result = await response.json();
+        if (result.success) {
+            alert(`Device ${devId} added to the network!`);
+            document.getElementById('new-device-id').value = '';
+        } else {
+            alert('Failed to add device.');
+        }
+    } catch (e) {
+        alert('Error connecting to backend.');
+    }
+}

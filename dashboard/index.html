@@ -38,6 +38,27 @@
                 </div>
             </section>
 
+            <!-- Configuration Panel -->
+            <section class="config-panel glass-panel" style="margin-bottom: 2rem; display: flex; align-items: center; justify-content: space-between;">
+                <div>
+                    <h3 style="margin-bottom: 0.5rem; color: var(--accent-blue);">⚙️ System Configuration</h3>
+                    <p style="font-size: 0.9rem; color: var(--text-secondary);">Adjust the valid temperature threshold dynamically. Devices exceeding this will be penalized.</p>
+                </div>
+                <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+                    <div style="display: flex; gap: 0.5rem; align-items: center; border-right: 1px solid var(--border-color); padding-right: 1rem;">
+                        <label for="threshold-input" style="font-weight: 600;">Max Temp Threshold:</label>
+                        <input type="number" id="threshold-input" value="28.0" step="0.5" style="padding: 0.5rem; border-radius: 8px; border: 1px solid var(--border-color); background: rgba(0,0,0,0.3); color: white; width: 80px;">
+                        <button onclick="updateConfig()" style="padding: 0.5rem 1rem; border-radius: 8px; border: none; background: var(--accent-blue); color: white; cursor: pointer; font-weight: 600;">Apply</button>
+                    </div>
+                    
+                    <div style="display: flex; gap: 0.5rem; align-items: center;">
+                        <label for="new-device-id" style="font-weight: 600;">New Device:</label>
+                        <input type="text" id="new-device-id" placeholder="e.g. dev_sensor4" style="padding: 0.5rem; border-radius: 8px; border: 1px solid var(--border-color); background: rgba(0,0,0,0.3); color: white; width: 150px;">
+                        <button onclick="addDevice()" style="padding: 0.5rem 1rem; border-radius: 8px; border: none; background: var(--accent-green); color: white; cursor: pointer; font-weight: 600;">➕ Add</button>
+                    </div>
+                </div>
+            </section>
+
             <!-- Device Cards Grid -->
             <section class="devices-grid" id="devices-grid">
                 <!-- Device cards will be injected here by app.js -->

@@ -42,6 +42,8 @@ class IoTDevice:
             is_isolated = self.bridge.is_device_isolated(self.device_id)
             if is_isolated:
                 print(f"[{self.env.now}] Device {self.device_id} is ISOLATED. Skipping data transmission.")
+                if hasattr(self.evaluator, 'log_isolated_status'):
+                    self.evaluator.log_isolated_status(self.device_id, self.env.now)
                 continue
 
             data = self.generate_data()
