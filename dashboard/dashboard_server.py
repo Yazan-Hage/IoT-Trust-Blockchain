@@ -8,6 +8,8 @@ app = Flask(__name__, static_url_path='', static_folder='.')
 COMMANDS_FILE = "commands.json"
 CONFIG_FILE = "config.json"
 
+SAVED_DEVICES_FILE = "saved_devices.json"
+
 @app.route('/')
 def index():
     return send_from_directory('.', 'index.html')
@@ -63,6 +65,7 @@ def add_device():
     if not device_id:
         return jsonify({"error": "No device_id provided"}), 400
         
+    # 1. Send command to simulator
     commands = []
     if os.path.exists(COMMANDS_FILE):
         try:
@@ -80,7 +83,21 @@ def add_device():
     with open(COMMANDS_FILE, 'w') as f:
         json.dump(commands, f)
         
-    return jsonify({"success": True, "message": f"Add device command sent for {device_id}"})
+    # 2. Persist device for future restarts
+    saved_devices = []
+    if os.path.exists(SAVED_DEVICES_FILE):
+        try:
+            with open(SAVED_DEVICES_FILE, 'r') as f:
+                saved_devices = json.load(f)
+        except:
+            saved_devices = []
+            
+    if device_id not in saved_devices:
+        saved_devices.append(device_id)
+        with open(SAVED_DEVICES_FILE, 'w') as f:
+            json.dump(saved_devices, f)
+        
+    return jsonify({"success": True, "message": f"Add device command sent and saved for {device_id}"})
 
 if __name__ == '__main__':
     print("Starting IoT Trust Dashboard Server (Flask)...")
@@ -92,5 +109,8 @@ if __name__ == '__main__':
     if not os.path.exists(CONFIG_FILE):
         with open(CONFIG_FILE, 'w') as f:
             json.dump({"max_threshold": 28.0}, f)
+    if not os.path.exists(SAVED_DEVICES_FILE):
+        with open(SAVED_DEVICES_FILE, 'w') as f:
+            json.dump([], f)
             
     app.run(host='127.0.0.1', port=8000, debug=True)

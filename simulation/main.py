@@ -38,6 +38,23 @@ def main():
     dev2 = IoTDevice(env, "dev_faulty", bridge, evaluator, is_malicious=False, is_faulty=True)
     dev3 = IoTDevice(env, "dev_malicious", bridge, evaluator, is_malicious=True, is_faulty=False)
     
+    # Load dynamically saved devices
+    dashboard_dir = "/mnt/hgfs/IoT-Trust-Blockchain/dashboard"
+    if not os.path.exists(dashboard_dir):
+        dashboard_dir = "../dashboard"
+    
+    saved_devices_path = os.path.join(dashboard_dir, "saved_devices.json")
+    if os.path.exists(saved_devices_path):
+        try:
+            with open(saved_devices_path, 'r') as f:
+                saved_devices = json.load(f)
+            
+            for dev_id in saved_devices:
+                print(f"Loading saved device: {dev_id}")
+                IoTDevice(env, dev_id, bridge, evaluator, is_malicious=False, is_faulty=False)
+        except Exception as e:
+            print(f"Error loading saved devices: {e}")
+    
     print("Running simulation for 50 time steps...")
     env.run(until=50)
     print("Simulation complete.")
