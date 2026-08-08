@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Activity Diagram - High Resolution</title>
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        mermaid.initialize({ startOnLoad: true, theme: 'default' });
+        
+        window.downloadSVG = function() {
+            const svg = document.querySelector('.mermaid svg');
+            if(!svg) {
+                alert("يرجى الانتظار ثانية حتى يتم رسم المخطط.");
+                return;
+            }
+            // إضافة مساحة الأسماء المطلوبة لملفات SVG
+            if(!svg.getAttribute('xmlns')) {
+                svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+            }
+            // تحويل الرسمة إلى ملف 
+            const svgData = new XMLSerializer().serializeToString(svg);
+            const blob = new Blob([svgData], {type: "image/svg+xml;charset=utf-8"});
+            const url = URL.createObjectURL(blob);
+            
+            // إنشاء زر مخفي لتحميل الملف
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "Activity_Diagram.svg"; // اسم الملف
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+    </script>
+    <style>
+        body { 
+            font-family: sans-serif; 
+            display: flex; 
+            flex-direction: column;
+            justify-content: center; 
+            align-items: center; 
+            min-height: 100vh; 
+            margin: 0; 
+            background-color: #ffffff; 
+            padding: 50px;
+        }
+        .mermaid { margin-top: 30px; }
+        button {
+            padding: 15px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            background-color: #27ae60;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: 0.3s;
+        }
+        button:hover { background-color: #2ecc71; transform: scale(1.05); }
+    </style>
+</head>
+<body>
+    <button onclick="downloadSVG()">📥 اضغط هنا لتحميل المخطط بدقة فائقة (SVG)</button>
+    <pre class="mermaid">
+flowchart TD
+    Start((بدء استقبال البيانات)) --> Rec[تلقي حزمة JSON من الجهاز]
+    
+    Rec --> CheckSchema{هل حقل الحرارة موجود؟}
+    CheckSchema -- لا --> Isolate[تنفيذ العزل الفوري]
+    
+    CheckSchema -- نعم --> CheckType{هل نوع البيانات رقم؟}
+    CheckType -- لا --> Isolate
+    
+    CheckType -- نعم --> CheckBounds{هل الحرارة بين -50 و 200؟}
+    CheckBounds -- لا --> Isolate
+    
+    CheckBounds -- نعم --> EvalTrust[تقييم السمعة الطبيعية]
+    
+    EvalTrust --> TempLimit{هل الحرارة > الحد الأقصى؟}
+    TempLimit -- نعم --> Penalty[عقوبة: خصم 10 نقاط]
+    TempLimit -- لا --> Reward[مكافأة: إضافة 5 نقاط]
+    
+    Penalty --> UpdateDB[تحديث قاعدة البيانات SQLite]
+    Reward --> UpdateDB
+    Isolate --> UpdateDB[تحديث القاعدة كحدث اختراق]
+    
+    UpdateDB --> Blockchain[إرسال أمر التحديث للعقد الذكي]
+    Blockchain --> End((نهاية الدورة))
+
+    classDef normal fill:#f9f9f9,stroke:#333,stroke-width:2px;
+    classDef decision fill:#f39c12,stroke:#fff,color:#fff;
+    classDef danger fill:#e74c3c,stroke:#fff,color:#fff;
+    
+    class CheckSchema,CheckType,CheckBounds,TempLimit decision;
+    class Isolate,Penalty danger;
+    </pre>
+</body>
+</html>

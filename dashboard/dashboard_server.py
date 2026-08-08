@@ -99,6 +99,27 @@ def add_device():
         
     return jsonify({"success": True, "message": f"Add device command sent and saved for {device_id}"})
 
+@app.route('/api/logs', methods=['GET'])
+def get_logs():
+    import sqlite3
+    db_path = "system_logs.db"
+    if not os.path.exists(db_path):
+        return jsonify([])
+        
+    try:
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        # Fetch the last 100 logs, descending order
+        cursor.execute("SELECT * FROM device_logs ORDER BY id DESC LIMIT 100")
+        rows = cursor.fetchall()
+        conn.close()
+        
+        logs = [dict(row) for row in rows]
+        return jsonify(logs)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
 if __name__ == '__main__':
     print("Starting IoT Trust Dashboard Server (Flask)...")
     print("Serving on http://127.0.0.1:8000")

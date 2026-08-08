@@ -12,6 +12,7 @@ contract ReputationManager {
     
     uint256 public constant ISOLATION_THRESHOLD = 30;
     uint256 public constant MAX_REPUTATION = 100;
+    uint256 public constant INITIAL_REPUTATION = 60;
 
     event DeviceRegistered(string deviceId);
     event ReputationUpdated(string deviceId, uint256 newReputation);
@@ -22,7 +23,7 @@ contract ReputationManager {
         require(!devices[deviceId].isRegistered, "Device already registered");
         devices[deviceId] = Device({
             isRegistered: true,
-            reputation: MAX_REPUTATION,
+            reputation: INITIAL_REPUTATION,
             isIsolated: false
         });
         emit DeviceRegistered(deviceId);

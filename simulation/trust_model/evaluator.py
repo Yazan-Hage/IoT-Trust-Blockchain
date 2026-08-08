@@ -5,20 +5,66 @@ class TrustEvaluator:
         self.history = []
         self.MAX_REP = 100
         self.MIN_REP = 0
+        self.INITIAL_REP = 60
         self.PENALTY = 10
         self.REWARD = 2
-        
         self.VALID_RANGE = (10.0, 28.0)
+        
+        import os
+        import sqlite3
+        self.dashboard_dir = "/mnt/hgfs/IoT-Trust-Blockchain/dashboard"
+        if not os.path.exists(self.dashboard_dir):
+            try:
+                os.makedirs(self.dashboard_dir)
+            except:
+                self.dashboard_dir = "../dashboard"
+                if not os.path.exists(self.dashboard_dir):
+                    os.makedirs(self.dashboard_dir)
+                    
+        self.db_path = os.path.join(self.dashboard_dir, "system_logs.db")
+        self.init_db()
+
+    def init_db(self):
+        import sqlite3
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS device_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp INTEGER,
+                real_time TEXT,
+                device_id TEXT,
+                temperature REAL,
+                reputation INTEGER,
+                is_isolated BOOLEAN,
+                event_type TEXT
+            )
+        ''')
+        conn.commit()
+        conn.close()
+
+    def log_to_db(self, timestamp, device_id, temp, reputation, isolated, event_type="Normal"):
+        import sqlite3
+        import datetime
+        real_time_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            cursor.execute('''
+                INSERT INTO device_logs (timestamp, real_time, device_id, temperature, reputation, is_isolated, event_type)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            ''', (timestamp, real_time_str, device_id, temp, reputation, isolated, event_type))
+            conn.commit()
+            conn.close()
+        except Exception as e:
+            print(f"[DB Error] Failed to insert log: {e}")
 
     def process_external_inputs(self):
         import json
         import os
-        dashboard_dir = "/mnt/hgfs/IoT-Trust-Blockchain/dashboard"
-        if not os.path.exists(dashboard_dir):
-            dashboard_dir = "../dashboard"
             
         # Check config
-        config_path = os.path.join(dashboard_dir, "config.json")
+        config_path = os.path.join(self.dashboard_dir, "config.json")
         if os.path.exists(config_path):
             try:
                 with open(config_path, 'r') as f:
@@ -32,7 +78,7 @@ class TrustEvaluator:
                 pass
 
         # Check commands
-        commands_path = os.path.join(dashboard_dir, "commands.json")
+        commands_path = os.path.join(self.dashboard_dir, "commands.json")
         if os.path.exists(commands_path):
             try:
                 with open(commands_path, 'r') as f:
@@ -43,9 +89,9 @@ class TrustEvaluator:
                         if cmd.get("action") == "restore":
                             dev_id = cmd.get("device_id")
                             if dev_id in self.reputation_scores:
-                                print(f"[Evaluator] Restoring device {dev_id} to 100!")
-                                self.reputation_scores[dev_id] = self.MAX_REP
-                                self.bridge.update_reputation(dev_id, self.MAX_REP)
+                                print(f"[Evaluator] Restoring device {dev_id} to {self.INITIAL_REP} (Probation)!")
+                                self.reputation_scores[dev_id] = self.INITIAL_REP
+                                self.bridge.update_reputation(dev_id, self.INITIAL_REP)
                         elif cmd.get("action") == "add_device":
                             dev_id = cmd.get("device_id")
                             print(f"[Evaluator] Spawning new device {dev_id} on the fly!")
@@ -74,14 +120,83 @@ class TrustEvaluator:
             "device_id": device_id,
             "data": 0.0, # Dummy data
             "reputation": self.reputation_scores[device_id],
-            "isolated": True
+            "isolated": True,
+            "event_type": "Normal"
         })
+        self.log_to_db(timestamp, device_id, 0.0, self.reputation_scores[device_id], True, "Normal")
+        self.save_dashboard_data()
+
+    def receive_payload(self, payload_str):
+        import json
+        try:
+            # 1. JSON Parsing Check
+            payload = json.loads(payload_str)
+        except json.JSONDecodeError:
+            print("🚨 [FIREWALL] Invalid JSON payload dropped!")
+            return
+
+        # 2. Schema Check
+        required_keys = {"device_id", "temperature", "timestamp"}
+        if not required_keys.issubset(payload.keys()):
+            dev_id = payload.get("device_id", "Unknown")
+            print(f"🚨 [FIREWALL] Schema validation failed for {dev_id}. Dropping payload.")
+            self.penalize_and_isolate(dev_id, payload.get("timestamp", 0), "Security Breach: Schema Mismatch")
+            return
+            
+        # Optional: Check for unexpected keys (like "command")
+        if "command" in payload:
+            print(f"🚨 [FIREWALL] Malicious command detected from {payload['device_id']}. Dropping payload.")
+            self.penalize_and_isolate(payload['device_id'], payload['timestamp'], "Security Breach: Malicious Command")
+            return
+
+        dev_id = payload["device_id"]
+        temp = payload["temperature"]
+        ts = payload["timestamp"]
+
+        # 3. Type Check
+        if not isinstance(temp, (int, float)) or isinstance(temp, bool):
+            print(f"🚨 [FIREWALL] Type mismatch (SQL Injection/String) from {dev_id}: {temp}. Dropping payload.")
+            self.penalize_and_isolate(dev_id, ts, "Security Breach: Data Type Mismatch")
+            return
+
+        # 4. Physical Bounds Check
+        if temp < -50.0 or temp > 150.0:
+            print(f"🚨 [FIREWALL] Impossible physical value ({temp}) from {dev_id}. Dropping payload.")
+            self.penalize_and_isolate(dev_id, ts, "Security Breach: Physical Bounds Violation")
+            return
+
+        # Passed Firewall!
+        self.evaluate_data(dev_id, temp, ts)
+
+    def penalize_and_isolate(self, device_id, timestamp, reason):
+        if device_id == "Unknown" or not device_id:
+            return
+            
+        if device_id not in self.reputation_scores:
+            self.reputation_scores[device_id] = self.INITIAL_REP
+            
+        # Huge penalty for firewall violation
+        self.reputation_scores[device_id] = self.MIN_REP
+        print(f"[Evaluator] Device {device_id} penalized to MIN_REP due to firewall violation: {reason}")
+        self.bridge.update_reputation(device_id, self.MIN_REP)
+        
+        # Log it
+        isolated_status = self.bridge.is_device_isolated(device_id)
+        self.history.append({
+            "timestamp": timestamp,
+            "device_id": device_id,
+            "data": 0.0,
+            "reputation": self.MIN_REP,
+            "isolated": isolated_status,
+            "event_type": reason
+        })
+        self.log_to_db(timestamp, device_id, 0.0, self.MIN_REP, isolated_status, reason)
         self.save_dashboard_data()
 
     def evaluate_data(self, device_id, data_value, timestamp):
         self.process_external_inputs()
         if device_id not in self.reputation_scores:
-            self.reputation_scores[device_id] = self.MAX_REP
+            self.reputation_scores[device_id] = self.INITIAL_REP
 
         current_rep = self.reputation_scores[device_id]
         
@@ -100,14 +215,16 @@ class TrustEvaluator:
             self.bridge.update_reputation(device_id, new_rep)
             
         # Log to history
+        isolated_status = self.bridge.is_device_isolated(device_id)
         self.history.append({
             "timestamp": timestamp,
             "device_id": device_id,
             "data": data_value,
             "reputation": self.reputation_scores[device_id],
-            "isolated": self.bridge.is_device_isolated(device_id)
+            "isolated": isolated_status,
+            "event_type": "Normal"
         })
-        
+        self.log_to_db(timestamp, device_id, data_value, self.reputation_scores[device_id], isolated_status, "Normal")
         self.save_dashboard_data()
 
     def save_dashboard_data(self):

@@ -18,6 +18,40 @@ async function fetchDashboardData() {
     }
 }
 
+let lastAlertedTimestamp = -1;
+
+function showToast(title, message, isError = false) {
+    const container = document.getElementById('toast-container');
+    const toast = document.createElement('div');
+    toast.style.background = isError ? 'rgba(239, 68, 68, 0.9)' : 'rgba(34, 197, 94, 0.9)';
+    toast.style.color = 'white';
+    toast.style.padding = '15px 20px';
+    toast.style.borderRadius = '8px';
+    toast.style.boxShadow = '0 4px 6px rgba(0,0,0,0.3)';
+    toast.style.backdropFilter = 'blur(10px)';
+    toast.style.border = '1px solid rgba(255,255,255,0.2)';
+    toast.style.animation = 'slideIn 0.3s ease forwards';
+    toast.innerHTML = `
+        <h4 style="margin: 0 0 5px 0; font-size: 1rem;">${isError ? '🚨' : '✅'} ${title}</h4>
+        <p style="margin: 0; font-size: 0.9rem;">${message}</p>
+    `;
+    container.appendChild(toast);
+    
+    // Animate out after 5 seconds
+    setTimeout(() => {
+        toast.style.animation = 'slideOut 0.3s ease forwards';
+        setTimeout(() => toast.remove(), 300);
+    }, 5000);
+}
+
+// Add CSS keyframes for toasts
+const style = document.createElement('style');
+style.innerHTML = `
+    @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes slideOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
+`;
+document.head.appendChild(style);
+
 function processData(history) {
     if (!history || history.length === 0) return;
 
@@ -39,6 +73,14 @@ function processData(history) {
         // Prepare chart data
         if (!chartData[devId]) chartData[devId] = [];
         chartData[devId].push({ x: entry.timestamp, y: entry.reputation });
+        
+        // Detect Security Breach
+        if (entry.event_type && entry.event_type.includes("Security Breach")) {
+            if (entry.timestamp > lastAlertedTimestamp) {
+                showToast("SECURITY BREACH DETECTED", `Device ${devId} attempted an attack: ${entry.event_type.replace('Security Breach: ', '')}. Device isolated immediately!`, true);
+                lastAlertedTimestamp = entry.timestamp;
+            }
+        }
     });
 
     updateStats(latestState);
@@ -110,7 +152,9 @@ function updateTable(history) {
         const tr = document.createElement('tr');
         
         let action = `<span class="badge-update">Reputation Update</span>`;
-        if (entry.isolated) {
+        if (entry.event_type && entry.event_type.includes("Security Breach")) {
+            action = `<span class="badge-isolate" style="background: rgba(239, 68, 68, 0.2); color: #ef4444;">🚨 ${entry.event_type.replace('Security Breach: ', '')}</span>`;
+        } else if (entry.isolated) {
             action = `<span class="badge-isolate">Device Isolated!</span>`;
         }
 
@@ -268,5 +312,161 @@ async function addDevice() {
         }
     } catch (e) {
         alert('Error connecting to backend.');
+    }
+}
+
+// System Logs Modal Functions
+function openLogsModal() {
+    document.getElementById('logs-modal').style.display = 'flex';
+    fetchLogs();
+}
+
+function closeLogsModal() {
+    document.getElementById('logs-modal').style.display = 'none';
+}
+
+async function fetchLogs() {
+    try {
+        const response = await fetch('/api/logs');
+        const logs = await response.json();
+        const tbody = document.getElementById('db-logs-body');
+        tbody.innerHTML = '';
+        
+        if (logs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 1rem;">No logs found. Is the simulator running?</td></tr>';
+            return;
+        }
+
+        logs.forEach(log => {
+            const tr = document.createElement('tr');
+            
+            // Format reputation with colors
+            let repColor = 'var(--text-primary)';
+            if (log.reputation >= 80) repColor = 'var(--accent-green)';
+            else if (log.reputation <= 30) repColor = '#ef4444'; // Red
+            else repColor = 'var(--accent-blue)';
+            
+            // Format isolated status
+            const isolatedBadge = log.is_isolated ? 
+                '<span style="background: rgba(239, 68, 68, 0.2); color: #ef4444; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.8rem; font-weight: 600;">YES</span>' : 
+                '<span style="background: rgba(34, 197, 94, 0.2); color: #22c55e; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.8rem; font-weight: 600;">NO</span>';
+                
+            // Format event type
+            let eventTypeBadge = log.event_type || 'Normal';
+            if (eventTypeBadge.includes("Security Breach")) {
+                eventTypeBadge = `<span style="color: #ef4444; font-weight: bold;">🚨 ${eventTypeBadge.replace('Security Breach: ', '')}</span>`;
+            }
+
+            tr.innerHTML = `
+                <td style="padding: 0.5rem; border-bottom: 1px solid var(--border-color); color: var(--text-secondary);">${log.id}</td>
+                <td style="padding: 0.5rem; border-bottom: 1px solid var(--border-color); color: var(--text-secondary);">Step ${log.timestamp}</td>
+                <td style="padding: 0.5rem; border-bottom: 1px solid var(--border-color); font-family: monospace;">${log.real_time || 'N/A'}</td>
+                <td style="padding: 0.5rem; border-bottom: 1px solid var(--border-color); font-weight: 600;">${log.device_id}</td>
+                <td style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">${log.temperature.toFixed(2)} °C</td>
+                <td style="padding: 0.5rem; border-bottom: 1px solid var(--border-color); color: ${repColor}; font-weight: bold;">${log.reputation}</td>
+                <td style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">${isolatedBadge}</td>
+                <td style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">${eventTypeBadge}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    } catch (e) {
+        console.error("Error fetching logs:", e);
+    }
+}
+
+// Export Functions
+async function exportToCSV() {
+    try {
+        const response = await fetch('/api/logs');
+        const logs = await response.json();
+        
+        if (logs.length === 0) {
+            alert("No logs to export!");
+            return;
+        }
+
+        let csvContent = "data:text/csv;charset=utf-8,";
+        csvContent += "ID,Step,Real Time,Device ID,Temperature,Reputation,Isolated,Event Type\n";
+        
+        logs.forEach(row => {
+            const rowStr = [
+                row.id,
+                row.timestamp,
+                row.real_time || 'N/A',
+                row.device_id,
+                row.temperature,
+                row.reputation,
+                row.is_isolated ? "YES" : "NO",
+                row.event_type || 'Normal'
+            ].join(",");
+            csvContent += rowStr + "\n";
+        });
+
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "security_audit_logs.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast("Export Success", "CSV Report Downloaded Successfully!");
+    } catch (e) {
+        console.error(e);
+        alert("Failed to export CSV");
+    }
+}
+
+async function exportToPDF() {
+    try {
+        const response = await fetch('/api/logs');
+        const logs = await response.json();
+        
+        if (logs.length === 0) {
+            alert("No logs to export!");
+            return;
+        }
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        
+        // Add Title
+        doc.setFontSize(18);
+        doc.text("IoT Trust & Reputation Audit Report", 14, 22);
+        
+        doc.setFontSize(11);
+        doc.setTextColor(100);
+        doc.text("Generated: " + new Date().toLocaleString(), 14, 30);
+        
+        const tableColumn = ["ID", "Step", "Real Time", "Device ID", "Temp", "Rep", "Isolated", "Event Type"];
+        const tableRows = [];
+
+        logs.forEach(row => {
+            const rowData = [
+                row.id,
+                row.timestamp,
+                row.real_time || 'N/A',
+                row.device_id,
+                row.temperature.toFixed(2),
+                row.reputation,
+                row.is_isolated ? "YES" : "NO",
+                row.event_type || 'Normal'
+            ];
+            tableRows.push(rowData);
+        });
+
+        doc.autoTable({
+            head: [tableColumn],
+            body: tableRows,
+            startY: 40,
+            theme: 'grid',
+            styles: { fontSize: 8 },
+            headStyles: { fillColor: [15, 23, 42] }
+        });
+
+        doc.save('security_audit_logs.pdf');
+        showToast("Export Success", "PDF Report Downloaded Successfully!");
+    } catch (e) {
+        console.error(e);
+        alert("Failed to export PDF");
     }
 }

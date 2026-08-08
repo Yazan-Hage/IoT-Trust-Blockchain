@@ -47,7 +47,35 @@ class IoTDevice:
                 continue
 
             data = self.generate_data()
-            print(f"[{self.env.now}] Device {self.device_id} sent data: {data:.2f}")
             
-            # Send data to evaluator
-            self.evaluator.evaluate_data(self.device_id, data, self.env.now)
+            import json
+            import random
+            
+            # Simulate JSON payload
+            payload = {
+                "device_id": self.device_id,
+                "temperature": data,
+                "timestamp": self.env.now
+            }
+            
+            # Malicious device frequently sends an injection or bad type or bad schema for demonstration
+            if self.is_malicious and random.random() < 0.8:
+                attack_type = random.choice(['sql_injection', 'bad_type', 'missing_field', 'out_of_bounds'])
+                if attack_type == 'sql_injection':
+                    payload["temperature"] = "DROP TABLE device_logs;"
+                elif attack_type == 'bad_type':
+                    payload["temperature"] = "twenty-five"
+                elif attack_type == 'missing_field':
+                    del payload["temperature"]
+                    payload["command"] = "hack_network"
+                elif attack_type == 'out_of_bounds':
+                    payload["temperature"] = 999999.0
+                    
+            payload_str = json.dumps(payload)
+            print(f"[{self.env.now}] Device {self.device_id} sending payload: {payload_str}")
+            
+            # Send payload to evaluator's firewall
+            if hasattr(self.evaluator, 'receive_payload'):
+                self.evaluator.receive_payload(payload_str)
+            else:
+                self.evaluator.evaluate_data(self.device_id, data, self.env.now)

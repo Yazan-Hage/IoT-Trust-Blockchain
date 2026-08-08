@@ -7,6 +7,8 @@
     <link rel="stylesheet" href="style.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body>
     <div class="dashboard-container">
@@ -40,9 +42,12 @@
 
             <!-- Configuration Panel -->
             <section class="config-panel glass-panel" style="margin-bottom: 2rem; display: flex; align-items: center; justify-content: space-between;">
-                <div>
-                    <h3 style="margin-bottom: 0.5rem; color: var(--accent-blue);">⚙️ System Configuration</h3>
-                    <p style="font-size: 0.9rem; color: var(--text-secondary);">Adjust the valid temperature threshold dynamically. Devices exceeding this will be penalized.</p>
+                <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                    <div style="display: flex; align-items: center; gap: 1rem;">
+                        <h3 style="margin-bottom: 0; color: var(--accent-blue);">⚙️ System Configuration</h3>
+                        <button onclick="openLogsModal()" style="padding: 0.3rem 0.8rem; border-radius: 6px; border: 1px solid var(--accent-blue); background: transparent; color: var(--accent-blue); cursor: pointer; font-size: 0.8rem; font-weight: 600;">📋 View Audit Logs</button>
+                    </div>
+                    <p style="font-size: 0.9rem; color: var(--text-secondary); margin: 0;">Adjust the valid temperature threshold dynamically. Devices exceeding this will be penalized.</p>
                 </div>
                 <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
                     <div style="display: flex; gap: 0.5rem; align-items: center; border-right: 1px solid var(--border-color); padding-right: 1rem;">
@@ -93,6 +98,41 @@
         </main>
     </div>
     
+    <!-- Logs Modal -->
+    <div id="logs-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center;">
+        <div class="glass-panel" style="width: 80%; max-width: 900px; max-height: 80vh; display: flex; flex-direction: column; position: relative;">
+            <button onclick="closeLogsModal()" style="position: absolute; top: 1rem; right: 1rem; background: transparent; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
+            <h2 style="margin-bottom: 1rem; color: var(--accent-blue);">🗄️ System Audit Logs (SQLite)</h2>
+            <div class="table-container" style="flex-grow: 1; overflow-y: auto;">
+                <table id="db-logs-table" style="width: 100%; text-align: left; border-collapse: collapse;">
+                    <thead>
+                        <tr>
+                            <th style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">ID</th>
+                            <th style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">Step</th>
+                            <th style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">Real Time</th>
+                            <th style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">Device</th>
+                            <th style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">Temperature</th>
+                            <th style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">Reputation</th>
+                            <th style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">Isolated</th>
+                            <th style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">Event Type</th>
+                        </tr>
+                    </thead>
+                    <tbody id="db-logs-body">
+                        <!-- Logs injected here -->
+                    </tbody>
+                </table>
+            </div>
+            <div style="display: flex; gap: 1rem; margin-top: 1rem;">
+                <button onclick="fetchLogs()" style="flex: 1; padding: 0.5rem; border-radius: 8px; border: none; background: var(--accent-blue); color: white; cursor: pointer; font-weight: 600;">🔄 Refresh Logs</button>
+                <button onclick="exportToCSV()" style="flex: 1; padding: 0.5rem; border-radius: 8px; border: none; background: #10b981; color: white; cursor: pointer; font-weight: 600;">📥 Export CSV</button>
+                <button onclick="exportToPDF()" style="flex: 1; padding: 0.5rem; border-radius: 8px; border: none; background: #ef4444; color: white; cursor: pointer; font-weight: 600;">📄 Export PDF</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notifications Container -->
+    <div id="toast-container" style="position: fixed; top: 20px; right: 20px; z-index: 2000; display: flex; flex-direction: column; gap: 10px;"></div>
+
     <script src="app.js"></script>
 </body>
 </html>

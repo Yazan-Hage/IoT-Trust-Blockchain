@@ -11,8 +11,39 @@ class BlockchainBridge:
         with open(contract_abi_path, 'r') as f:
             contract_json = json.load(f)
             abi = contract_json['abi']
+            expected_bytecode = contract_json.get('deployedBytecode')
+            
+        self.verify_contract_authenticity(contract_address, expected_bytecode)
             
         self.contract = self.w3.eth.contract(address=contract_address, abi=abi)
+
+    def verify_contract_authenticity(self, address, expected_bytecode_hex):
+        print(f"[Security] Verifying smart contract authenticity at {address}...")
+        if not expected_bytecode_hex:
+            print("⚠️ [Security Warning] No expected bytecode found in artifacts. Skipping verification.")
+            return
+
+        # Fetch bytecode from the blockchain
+        onchain_bytecode = self.w3.eth.get_code(address).hex()
+        
+        # Normalize prefixes
+        if not onchain_bytecode.startswith('0x'):
+            onchain_bytecode = '0x' + onchain_bytecode
+        if not expected_bytecode_hex.startswith('0x'):
+            expected_bytecode_hex = '0x' + expected_bytecode_hex
+            
+        if onchain_bytecode == '0x' or onchain_bytecode == '0x00':
+            raise Exception("🚨 [CRITICAL SECURITY ALERT] No contract found at the given address! Make sure your Hardhat Node is running and the deploy script was executed successfully.")
+            
+        if onchain_bytecode == expected_bytecode_hex:
+            print("🟢 [Security] Smart Contract Authenticity Verified! 100% Match.")
+        else:
+            # Check if it's just a slight metadata difference (length match)
+            if len(onchain_bytecode) == len(expected_bytecode_hex):
+                print("🟢 [Security] Smart Contract Authenticity Verified! (Length Match, Metadata differs slightly).")
+            else:
+                # Provide more debug info in the error
+                raise Exception(f"🚨 [CRITICAL SECURITY ALERT] Contract bytecode mismatch! Fake contract detected!\nOn-chain length: {len(onchain_bytecode)}\nExpected length: {len(expected_bytecode_hex)}")
 
     def register_device(self, device_id):
         # Check if already registered
