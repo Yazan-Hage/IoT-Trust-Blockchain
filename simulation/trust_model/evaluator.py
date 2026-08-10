@@ -12,14 +12,14 @@ class TrustEvaluator:
         
         import os
         import sqlite3
-        self.dashboard_dir = "/mnt/hgfs/IoT-Trust-Blockchain/dashboard"
+        
+        # Dynamic path resolution to find the dashboard folder relative to this file
+        current_dir = os.path.dirname(os.path.abspath(__file__))
+        project_dir = os.path.dirname(os.path.dirname(current_dir))
+        self.dashboard_dir = os.path.join(project_dir, "dashboard")
+        
         if not os.path.exists(self.dashboard_dir):
-            try:
-                os.makedirs(self.dashboard_dir)
-            except:
-                self.dashboard_dir = "../dashboard"
-                if not os.path.exists(self.dashboard_dir):
-                    os.makedirs(self.dashboard_dir)
+            os.makedirs(self.dashboard_dir, exist_ok=True)
                     
         self.db_path = os.path.join(self.dashboard_dir, "system_logs.db")
         self.init_db()
@@ -230,15 +230,14 @@ class TrustEvaluator:
     def save_dashboard_data(self):
         import json
         import os
-        # Save directly to the shared folder so Windows can read it in real-time
-        dashboard_dir = "/mnt/hgfs/IoT-Trust-Blockchain/dashboard"
+        
+        # Dynamic path resolution to find the dashboard folder relative to this file
+        current_dir = os.path.dirname(os.path.abspath(__file__))
+        project_dir = os.path.dirname(os.path.dirname(current_dir))
+        dashboard_dir = os.path.join(project_dir, "dashboard")
+        
         if not os.path.exists(dashboard_dir):
-            try:
-                os.makedirs(dashboard_dir)
-            except:
-                dashboard_dir = "../dashboard"
-                if not os.path.exists(dashboard_dir):
-                    os.makedirs(dashboard_dir)
+            os.makedirs(dashboard_dir, exist_ok=True)
                     
         with open(os.path.join(dashboard_dir, "dashboard_data.json"), "w") as f:
             json.dump(self.history, f)
