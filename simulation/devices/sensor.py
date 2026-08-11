@@ -55,7 +55,6 @@ class IoTDevice:
                 self.battery = 0.0
             
             import json
-            import random
             
             # Simulate JSON payload
             payload = {
