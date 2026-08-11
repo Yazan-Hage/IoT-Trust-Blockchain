@@ -131,6 +131,52 @@
         </div>
     </div>
 
+    <!-- Device Details Modal -->
+    <div id="device-details-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); backdrop-filter: blur(5px); z-index: 1001; justify-content: center; align-items: center;">
+        <div class="glass-panel" style="width: 90%; max-width: 450px; padding: 2rem; position: relative; border-top: 4px solid var(--accent-blue);">
+            <button onclick="closeDeviceDetails()" style="position: absolute; top: 1rem; right: 1rem; background: transparent; border: none; color: white; font-size: 1.5rem; cursor: pointer; transition: 0.3s; opacity: 0.7;">&times;</button>
+            <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 1.5rem; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 1rem;">
+                <i class="fa-solid fa-microchip" style="font-size: 2rem; color: var(--accent-blue);"></i>
+                <div>
+                    <h2 id="modal-dev-id" style="margin: 0; color: #fff; font-size: 1.5rem;">Device Name</h2>
+                    <span id="modal-dev-status" style="font-size: 0.8rem; padding: 0.2rem 0.6rem; border-radius: 4px; margin-top: 5px; display: inline-block;">Status</span>
+                </div>
+            </div>
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem;">
+                <div style="background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 8px; text-align: center;">
+                    <p style="margin: 0; color: var(--text-secondary); font-size: 0.9rem;">Reputation</p>
+                    <h3 id="modal-dev-rep" style="margin: 5px 0 0 0; font-size: 2rem;">0</h3>
+                </div>
+                <div style="background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 8px; text-align: center;">
+                    <p style="margin: 0; color: var(--text-secondary); font-size: 0.9rem;">Battery</p>
+                    <h3 id="modal-dev-batt" style="margin: 5px 0 0 0; font-size: 1.5rem;">0%</h3>
+                </div>
+            </div>
+
+            <div style="background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                    <span style="color: var(--text-secondary);">Last Temperature:</span>
+                    <span id="modal-dev-temp" style="font-weight: bold; color: #fff;">0 °C</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                    <span style="color: var(--text-secondary);">Last Update Step:</span>
+                    <span id="modal-dev-step" style="font-weight: bold; color: #fff;">0</span>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                    <span style="color: var(--text-secondary);">Events Recorded:</span>
+                    <span id="modal-dev-events" style="font-weight: bold; color: #fff;">0</span>
+                </div>
+            </div>
+
+            <div id="modal-restore-btn-container" style="text-align: center; display: none;">
+                <button onclick="restoreDeviceFromModal()" style="width: 100%; padding: 0.8rem; border-radius: 8px; border: none; background: var(--accent-green); color: white; cursor: pointer; font-size: 1rem; font-weight: bold; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                    <i class="fa-solid fa-rotate-right"></i> Restore Device
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notifications Container -->
     <div id="toast-container" style="position: fixed; top: 20px; right: 20px; z-index: 2000; display: flex; flex-direction: column; gap: 10px;"></div>
 

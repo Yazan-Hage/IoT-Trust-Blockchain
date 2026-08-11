@@ -57,6 +57,7 @@ function processData(history) {
 
     const latestState = {};
     const chartData = {};
+    window.lastHistory = history; // Save globally for modal
     
     // Process history
     history.forEach(entry => {
@@ -84,6 +85,7 @@ function processData(history) {
         }
     });
 
+    window.latestState = latestState; // Save globally for modal
     updateStats(latestState);
     updateDeviceCards(latestState);
     updateTable(history);
@@ -121,7 +123,7 @@ function updateDeviceCards(latestState) {
         `;
         
         if (isIsolated) {
-            footerContent += `<br><button onclick="restoreDevice('${devId}')" style="margin-top: 10px; padding: 0.3rem 0.6rem; border-radius: 6px; border: none; background: var(--accent-green); color: white; cursor: pointer; font-size: 0.8rem; font-weight: 600;">🔄 Restore Device</button>`;
+            footerContent += `<br><button onclick="event.stopPropagation(); restoreDevice('${devId}')" style="margin-top: 10px; padding: 0.3rem 0.6rem; border-radius: 6px; border: none; background: var(--accent-green); color: white; cursor: pointer; font-size: 0.8rem; font-weight: 600;">🔄 Restore Device</button>`;
         }
 
         // Battery Logic
@@ -148,6 +150,11 @@ function updateDeviceCards(latestState) {
         const card = document.createElement('div');
         card.className = `device-card glass-panel`;
         card.style.position = 'relative'; // Ensure absolute positioning works for battery
+        card.style.cursor = 'pointer'; // Make clickable
+        card.style.transition = 'transform 0.2s';
+        card.onmouseover = () => card.style.transform = 'scale(1.02)';
+        card.onmouseout = () => card.style.transform = 'scale(1)';
+        card.onclick = () => openDeviceDetails(devId);
         card.innerHTML = `
             <div class="device-header">
                 <span class="device-id">${devId}</span>
@@ -336,6 +343,58 @@ async function addDevice() {
         }
     } catch (e) {
         alert('Error connecting to backend.');
+    }
+}
+
+// Device Details Modal Functions
+let currentModalDevice = null;
+
+function openDeviceDetails(devId) {
+    if (!window.latestState || !window.latestState[devId]) return;
+    
+    currentModalDevice = devId;
+    const state = window.latestState[devId];
+    const events = (window.lastHistory || []).filter(h => h.device_id === devId).length;
+    
+    document.getElementById('modal-dev-id').innerText = devId;
+    
+    const statusSpan = document.getElementById('modal-dev-status');
+    if (state.isolated) {
+        statusSpan.innerText = 'ISOLATED';
+        statusSpan.style.background = 'rgba(239, 68, 68, 0.2)';
+        statusSpan.style.color = '#ef4444';
+        document.getElementById('modal-restore-btn-container').style.display = 'block';
+    } else {
+        statusSpan.innerText = 'TRUSTED';
+        statusSpan.style.background = 'rgba(34, 197, 94, 0.2)';
+        statusSpan.style.color = '#22c55e';
+        document.getElementById('modal-restore-btn-container').style.display = 'none';
+    }
+    
+    document.getElementById('modal-dev-rep').innerText = state.reputation;
+    document.getElementById('modal-dev-batt').innerText = Math.round(state.battery || 0) + '%';
+    document.getElementById('modal-dev-temp').innerText = state.lastData.toFixed(2) + ' °C';
+    document.getElementById('modal-dev-step').innerText = state.lastTime;
+    document.getElementById('modal-dev-events').innerText = events;
+    
+    // Colorize reputation
+    const repEl = document.getElementById('modal-dev-rep');
+    if (state.reputation >= 80) repEl.style.color = '#22c55e';
+    else if (state.reputation <= 30) repEl.style.color = '#ef4444';
+    else repEl.style.color = 'var(--text-primary)';
+    
+    document.getElementById('device-details-modal').style.display = 'flex';
+}
+
+function closeDeviceDetails() {
+    document.getElementById('device-details-modal').style.display = 'none';
+    currentModalDevice = null;
+}
+
+function restoreDeviceFromModal() {
+    if (currentModalDevice) {
+        restoreDevice(currentModalDevice);
+        closeDeviceDetails();
     }
 }
 
