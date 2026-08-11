@@ -110,7 +110,7 @@ class TrustEvaluator:
             except:
                 pass
 
-    def log_isolated_status(self, device_id, timestamp):
+    def log_isolated_status(self, device_id, timestamp, battery=0.0):
         # Even if isolated, we log it so it appears on the dashboard!
         if device_id not in self.reputation_scores:
             self.reputation_scores[device_id] = 20 # Show a low score initially if we just discovered it
@@ -121,7 +121,8 @@ class TrustEvaluator:
             "data": 0.0, # Dummy data
             "reputation": self.reputation_scores[device_id],
             "isolated": True,
-            "event_type": "Normal"
+            "event_type": "Normal",
+            "battery": battery
         })
         self.log_to_db(timestamp, device_id, 0.0, self.reputation_scores[device_id], True, "Normal")
         self.save_dashboard_data()
@@ -152,23 +153,24 @@ class TrustEvaluator:
         dev_id = payload["device_id"]
         temp = payload["temperature"]
         ts = payload["timestamp"]
+        batt = payload.get("battery", 0.0)
 
         # 3. Type Check
         if not isinstance(temp, (int, float)) or isinstance(temp, bool):
             print(f"🚨 [FIREWALL] Type mismatch (SQL Injection/String) from {dev_id}: {temp}. Dropping payload.")
-            self.penalize_and_isolate(dev_id, ts, "Security Breach: Data Type Mismatch")
+            self.penalize_and_isolate(dev_id, ts, "Security Breach: Data Type Mismatch", batt)
             return
 
         # 4. Physical Bounds Check
         if temp < -50.0 or temp > 150.0:
             print(f"🚨 [FIREWALL] Impossible physical value ({temp}) from {dev_id}. Dropping payload.")
-            self.penalize_and_isolate(dev_id, ts, "Security Breach: Physical Bounds Violation")
+            self.penalize_and_isolate(dev_id, ts, "Security Breach: Physical Bounds Violation", batt)
             return
 
         # Passed Firewall!
-        self.evaluate_data(dev_id, temp, ts)
+        self.evaluate_data(dev_id, temp, ts, batt)
 
-    def penalize_and_isolate(self, device_id, timestamp, reason):
+    def penalize_and_isolate(self, device_id, timestamp, reason, battery=0.0):
         if device_id == "Unknown" or not device_id:
             return
             
@@ -188,12 +190,13 @@ class TrustEvaluator:
             "data": 0.0,
             "reputation": self.MIN_REP,
             "isolated": isolated_status,
-            "event_type": reason
+            "event_type": reason,
+            "battery": battery
         })
         self.log_to_db(timestamp, device_id, 0.0, self.MIN_REP, isolated_status, reason)
         self.save_dashboard_data()
 
-    def evaluate_data(self, device_id, data_value, timestamp):
+    def evaluate_data(self, device_id, data_value, timestamp, battery=0.0):
         self.process_external_inputs()
         if device_id not in self.reputation_scores:
             self.reputation_scores[device_id] = self.INITIAL_REP
@@ -222,7 +225,8 @@ class TrustEvaluator:
             "data": data_value,
             "reputation": self.reputation_scores[device_id],
             "isolated": isolated_status,
-            "event_type": "Normal"
+            "event_type": "Normal",
+            "battery": battery
         })
         self.log_to_db(timestamp, device_id, data_value, self.reputation_scores[device_id], isolated_status, "Normal")
         self.save_dashboard_data()

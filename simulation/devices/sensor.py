@@ -9,6 +9,7 @@ class IoTDevice:
         self.evaluator = evaluator
         self.is_malicious = is_malicious
         self.is_faulty = is_faulty
+        self.battery = random.uniform(50.0, 100.0)
         
         # Register on blockchain
         self.bridge.register_device(device_id)
@@ -43,10 +44,15 @@ class IoTDevice:
             if is_isolated:
                 print(f"[{self.env.now}] Device {self.device_id} is ISOLATED. Skipping data transmission.")
                 if hasattr(self.evaluator, 'log_isolated_status'):
-                    self.evaluator.log_isolated_status(self.device_id, self.env.now)
+                    self.evaluator.log_isolated_status(self.device_id, self.env.now, round(self.battery, 1))
                 continue
 
             data = self.generate_data()
+            
+            # Consume battery
+            self.battery -= random.uniform(0.5, 2.5) # drain fast enough to see changes in UI
+            if self.battery < 0:
+                self.battery = 0.0
             
             import json
             import random
@@ -55,7 +61,8 @@ class IoTDevice:
             payload = {
                 "device_id": self.device_id,
                 "temperature": data,
-                "timestamp": self.env.now
+                "timestamp": self.env.now,
+                "battery": round(self.battery, 1)
             }
             
             # Malicious device frequently sends an injection or bad type or bad schema for demonstration

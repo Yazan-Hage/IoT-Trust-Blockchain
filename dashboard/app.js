@@ -67,7 +67,8 @@ function processData(history) {
             reputation: entry.reputation,
             isolated: entry.isolated,
             lastData: entry.data,
-            lastTime: entry.timestamp
+            lastTime: entry.timestamp,
+            battery: entry.battery || 0.0
         };
 
         // Prepare chart data
@@ -123,8 +124,30 @@ function updateDeviceCards(latestState) {
             footerContent += `<br><button onclick="restoreDevice('${devId}')" style="margin-top: 10px; padding: 0.3rem 0.6rem; border-radius: 6px; border: none; background: var(--accent-green); color: white; cursor: pointer; font-size: 0.8rem; font-weight: 600;">🔄 Restore Device</button>`;
         }
 
+        // Battery Logic
+        const batt = state.battery || 0;
+        let batteryIcon = 'fa-battery-full';
+        let batteryColor = '#22c55e'; // Green
+        
+        if (batt <= 10) {
+            batteryIcon = 'fa-battery-empty';
+            batteryColor = '#ef4444'; // Red
+        } else if (batt <= 20) {
+            batteryIcon = 'fa-battery-quarter';
+            batteryColor = '#f59e0b'; // Orange
+        } else if (batt <= 50) {
+            batteryIcon = 'fa-battery-half';
+        } else if (batt <= 80) {
+            batteryIcon = 'fa-battery-three-quarters';
+        }
+
+        const batteryHtml = `<div style="position: absolute; bottom: 15px; right: 15px; font-size: 1rem; font-weight: 700; color: ${batteryColor}; text-shadow: 0 0 10px ${batteryColor}60; display: flex; align-items: center; gap: 5px;">
+            ${Math.round(batt)}% <i class="fa-solid ${batteryIcon} fa-lg"></i>
+        </div>`;
+
         const card = document.createElement('div');
         card.className = `device-card glass-panel`;
+        card.style.position = 'relative'; // Ensure absolute positioning works for battery
         card.innerHTML = `
             <div class="device-header">
                 <span class="device-id">${devId}</span>
@@ -136,6 +159,7 @@ function updateDeviceCards(latestState) {
             <div class="device-footer" style="color: var(--text-secondary); font-size: 0.9rem;">
                 ${footerContent}
             </div>
+            ${batteryHtml}
         `;
         grid.appendChild(card);
     });
