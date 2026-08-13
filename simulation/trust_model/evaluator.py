@@ -117,6 +117,8 @@ class TrustEvaluator:
                 pass
 
     def log_isolated_status(self, device_id, timestamp, battery=0.0):
+        self.process_external_inputs() # Ensure commands are processed even when devices are isolated
+        
         # Even if isolated, we log it so it appears on the dashboard!
         if device_id not in self.reputation_scores:
             self.reputation_scores[device_id] = 20 # Show a low score initially if we just discovered it
@@ -134,6 +136,8 @@ class TrustEvaluator:
         self.save_dashboard_data()
 
     def receive_payload(self, payload_str):
+        self.process_external_inputs() # Ensure commands are processed
+        
         import json
         try:
             # 1. JSON Parsing Check
@@ -156,8 +160,9 @@ class TrustEvaluator:
         # 3. MAC Address Authentication (Identity Verification)
         if dev_id in self.device_macs and self.device_macs[dev_id] != mac_address:
             print(f"🚨 [FIREWALL] Identity Spoofing Attack Detected! Expected MAC for {dev_id} is {self.device_macs[dev_id]}, but got {mac_address}. Dropping payload.")
-            # Punish severely for spoofing
-            self.penalize_and_isolate(dev_id, payload["timestamp"], "Security Breach: Identity Spoofing")
+            # We DROP the payload to protect the victim (dev_id) from being framed by the attacker.
+            # We log the attack against the victim's record as a blocked attack, but we DO NOT reduce their reputation.
+            self.log_to_db(payload["timestamp"], dev_id, 0.0, self.reputation_scores.get(dev_id, 100), False, f"Blocked Spoofing Attack from MAC: {mac_address}")
             return
             
         # Optional: Check for unexpected keys (like "command")

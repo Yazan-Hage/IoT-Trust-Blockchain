@@ -61,8 +61,8 @@ def main():
         except Exception as e:
             print(f"Error loading saved devices: {e}")
     
-    print("Running simulation for 50 time steps...")
-    env.run(until=50)
+    print("Running simulation for 5000 time steps...")
+    env.run(until=5000)
     print("Simulation complete.")
 
 if __name__ == "__main__":
