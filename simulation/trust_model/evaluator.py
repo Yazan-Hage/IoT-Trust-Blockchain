@@ -160,9 +160,21 @@ class TrustEvaluator:
         # 3. MAC Address Authentication (Identity Verification)
         if dev_id in self.device_macs and self.device_macs[dev_id] != mac_address:
             print(f"🚨 [FIREWALL] Identity Spoofing Attack Detected! Expected MAC for {dev_id} is {self.device_macs[dev_id]}, but got {mac_address}. Dropping payload.")
-            # We DROP the payload to protect the victim (dev_id) from being framed by the attacker.
-            # We log the attack against the victim's record as a blocked attack, but we DO NOT reduce their reputation.
-            self.log_to_db(payload["timestamp"], dev_id, 0.0, self.reputation_scores.get(dev_id, 100), False, f"Blocked Spoofing Attack from MAC: {mac_address}")
+            
+            # Find the true identity of the attacker by reverse-looking up the malicious MAC address
+            attacker_id = None
+            for registered_id, registered_mac in self.device_macs.items():
+                if registered_mac == mac_address:
+                    attacker_id = registered_id
+                    break
+            
+            if attacker_id:
+                print(f"🚨 [FIREWALL] Attacker Identified! Device '{attacker_id}' is trying to spoof '{dev_id}'.")
+                # Punish and isolate the ACTUAL attacker, not the victim!
+                self.penalize_and_isolate(attacker_id, payload.get("timestamp", 0), "Security Breach: Identity Spoofing")
+            else:
+                # Outside attacker (unregistered MAC). Just drop it.
+                self.log_to_db(payload.get("timestamp", 0), dev_id, 0.0, self.reputation_scores.get(dev_id, 100), False, f"Blocked Spoofing Attack from unknown MAC: {mac_address}")
             return
             
         # Optional: Check for unexpected keys (like "command")
