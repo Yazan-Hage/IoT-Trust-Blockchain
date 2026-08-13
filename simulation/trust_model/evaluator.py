@@ -2,6 +2,7 @@ class TrustEvaluator:
     def __init__(self, bridge):
         self.bridge = bridge
         self.reputation_scores = {}
+        self.device_macs = {} # Registry for MAC address authentication
         self.history = []
         self.MAX_REP = 100
         self.MIN_REP = 0
@@ -23,6 +24,10 @@ class TrustEvaluator:
                     
         self.db_path = os.path.join(self.dashboard_dir, "system_logs.db")
         self.init_db()
+
+    def register_device(self, device_id, mac_address):
+        self.device_macs[device_id] = mac_address
+        print(f"[Evaluator] Registered Device {device_id} with MAC: {mac_address}")
 
     def init_db(self):
         import sqlite3
@@ -94,7 +99,8 @@ class TrustEvaluator:
                                 self.bridge.update_reputation(dev_id, self.INITIAL_REP)
                         elif cmd.get("action") == "add_device":
                             dev_id = cmd.get("device_id")
-                            print(f"[Evaluator] Spawning new device {dev_id} on the fly!")
+                            mac_address = cmd.get("mac_address", "UNKNOWN")
+                            print(f"[Evaluator] Spawning new device {dev_id} [{mac_address}] on the fly!")
                             if hasattr(self, 'env'):
                                 # Local import to avoid circular dependency
                                 import sys
@@ -102,7 +108,7 @@ class TrustEvaluator:
                                 import os
                                 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
                                 from devices.sensor import IoTDevice
-                                new_dev = IoTDevice(self.env, dev_id, self.bridge, self, is_malicious=False, is_faulty=False)
+                                new_dev = IoTDevice(self.env, dev_id, self.bridge, self, is_malicious=False, is_faulty=False, mac_address=mac_address)
                     
                     # Clear commands after processing
                     with open(commands_path, 'w') as f:
@@ -137,11 +143,21 @@ class TrustEvaluator:
             return
 
         # 2. Schema Check
-        required_keys = {"device_id", "temperature", "timestamp"}
+        required_keys = {"device_id", "mac_address", "temperature", "timestamp"}
         if not required_keys.issubset(payload.keys()):
             dev_id = payload.get("device_id", "Unknown")
             print(f"🚨 [FIREWALL] Schema validation failed for {dev_id}. Dropping payload.")
             self.penalize_and_isolate(dev_id, payload.get("timestamp", 0), "Security Breach: Schema Mismatch")
+            return
+            
+        dev_id = payload["device_id"]
+        mac_address = payload["mac_address"]
+        
+        # 3. MAC Address Authentication (Identity Verification)
+        if dev_id in self.device_macs and self.device_macs[dev_id] != mac_address:
+            print(f"🚨 [FIREWALL] Identity Spoofing Attack Detected! Expected MAC for {dev_id} is {self.device_macs[dev_id]}, but got {mac_address}. Dropping payload.")
+            # Punish severely for spoofing
+            self.penalize_and_isolate(dev_id, payload["timestamp"], "Security Breach: Identity Spoofing")
             return
             
         # Optional: Check for unexpected keys (like "command")

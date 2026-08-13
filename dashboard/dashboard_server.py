@@ -61,6 +61,7 @@ def update_config():
 def add_device():
     data = request.json
     device_id = data.get('device_id')
+    mac_address = data.get('mac_address', '00:00:00:00:00:00')
     
     if not device_id:
         return jsonify({"error": "No device_id provided"}), 400
@@ -77,6 +78,7 @@ def add_device():
     commands.append({
         "action": "add_device",
         "device_id": device_id,
+        "mac_address": mac_address,
         "timestamp": int(time.time())
     })
     
@@ -92,12 +94,21 @@ def add_device():
         except:
             saved_devices = []
             
-    if device_id not in saved_devices:
-        saved_devices.append(device_id)
+    # Check if already exists (handle both old string format and new dict format)
+    exists = False
+    for i, dev in enumerate(saved_devices):
+        if isinstance(dev, str) and dev == device_id:
+            saved_devices[i] = {"device_id": device_id, "mac_address": mac_address}
+            exists = True
+        elif isinstance(dev, dict) and dev.get("device_id") == device_id:
+            exists = True
+            
+    if not exists:
+        saved_devices.append({"device_id": device_id, "mac_address": mac_address})
         with open(SAVED_DEVICES_FILE, 'w') as f:
             json.dump(saved_devices, f)
         
-    return jsonify({"success": True, "message": f"Add device command sent and saved for {device_id}"})
+    return jsonify({"success": True, "message": f"Add device command sent and saved for {device_id} [{mac_address}]"})
 
 @app.route('/api/logs', methods=['GET'])
 def get_logs():

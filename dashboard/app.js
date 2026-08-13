@@ -324,25 +324,33 @@ async function updateConfig() {
 
 async function addDevice() {
     const devId = document.getElementById('new-device-id').value.trim();
+    let macAddress = document.getElementById('new-device-mac').value.trim();
     if (!devId) {
-        alert("Please enter a device ID first!");
+        showToast("Error", "Please enter a device ID first!", true);
         return;
     }
+    
+    // Generate a random MAC if empty
+    if (!macAddress) {
+        macAddress = "00:" + [...Array(5)].map(() => Math.floor(Math.random() * 256).toString(16).padStart(2, '0').toUpperCase()).join(':');
+    }
+
     try {
         const response = await fetch('/api/add_device', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ device_id: devId })
+            body: JSON.stringify({ device_id: devId, mac_address: macAddress })
         });
         const result = await response.json();
         if (result.success) {
-            alert(`Device ${devId} added to the network!`);
+            showToast("Success", `Device ${devId} [${macAddress}] added to the network!`);
             document.getElementById('new-device-id').value = '';
+            document.getElementById('new-device-mac').value = '';
         } else {
-            alert('Failed to add device.');
+            showToast("Error", 'Failed to add device.', true);
         }
     } catch (e) {
-        alert('Error connecting to backend.');
+        showToast("Error", 'Error connecting to backend.', true);
     }
 }
 
@@ -396,6 +404,57 @@ function restoreDeviceFromModal() {
         restoreDevice(currentModalDevice);
         closeDeviceDetails();
     }
+}
+
+// Blacklist Modal Functions
+async function openBlacklistDetails() {
+    try {
+        const response = await fetch('/api/logs');
+        const logs = await response.json();
+        
+        // Find all currently isolated devices from latestState
+        const isolatedDevices = Object.keys(window.latestState || {}).filter(devId => window.latestState[devId].isolated);
+        
+        const tbody = document.getElementById('blacklist-modal-body');
+        tbody.innerHTML = '';
+        
+        if (isolatedDevices.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="3" style="text-align: center; padding: 1rem; color: var(--text-secondary);">No devices are currently isolated.</td></tr>';
+        } else {
+            isolatedDevices.forEach(devId => {
+                // Find the latest log for this device that caused isolation (or just the latest log where it is isolated)
+                const devLogs = logs.filter(l => l.device_id === devId && l.is_isolated).reverse();
+                let reason = "Unknown Violation";
+                let exactTime = "Unknown Time";
+                
+                if (devLogs.length > 0) {
+                    const isolatingLog = devLogs.find(l => l.event_type && l.event_type.includes("Security Breach")) || devLogs[0];
+                    reason = isolatingLog.event_type;
+                    if (reason.includes("Security Breach: ")) {
+                        reason = `<span style="color: #ef4444; font-weight: bold;">🚨 ${reason.replace('Security Breach: ', '')}</span>`;
+                    }
+                    exactTime = isolatingLog.real_time || 'N/A';
+                }
+                
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td style="padding: 0.8rem 0.5rem; border-bottom: 1px solid var(--border-color); font-weight: bold; color: #fff;">${devId}</td>
+                    <td style="padding: 0.8rem 0.5rem; border-bottom: 1px solid var(--border-color);">${reason}</td>
+                    <td style="padding: 0.8rem 0.5rem; border-bottom: 1px solid var(--border-color); font-family: monospace; color: var(--text-secondary);">${exactTime}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+        
+        document.getElementById('blacklist-modal').style.display = 'flex';
+    } catch (e) {
+        console.error("Error fetching blacklist details:", e);
+        showToast("Error", "Could not fetch detailed logs from SQLite database.", true);
+    }
+}
+
+function closeBlacklistDetails() {
+    document.getElementById('blacklist-modal').style.display = 'none';
 }
 
 // System Logs Modal Functions

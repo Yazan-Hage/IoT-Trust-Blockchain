@@ -34,9 +34,9 @@ def main():
     env = simpy.Environment()
     evaluator.env = env
     
-    dev1 = IoTDevice(env, "dev_normal", bridge, evaluator, is_malicious=False, is_faulty=False)
-    dev2 = IoTDevice(env, "dev_faulty", bridge, evaluator, is_malicious=False, is_faulty=True)
-    dev3 = IoTDevice(env, "dev_malicious", bridge, evaluator, is_malicious=True, is_faulty=False)
+    dev1 = IoTDevice(env, "dev_normal", bridge, evaluator, is_malicious=False, is_faulty=False, mac_address="00:1B:44:11:3A:B7")
+    dev2 = IoTDevice(env, "dev_faulty", bridge, evaluator, is_malicious=False, is_faulty=True, mac_address="00:1B:44:11:3A:B8")
+    dev3 = IoTDevice(env, "dev_malicious", bridge, evaluator, is_malicious=True, is_faulty=False, mac_address="00:1B:44:11:3A:B9")
     
     # Load dynamically saved devices
     dashboard_dir = "/mnt/hgfs/IoT-Trust-Blockchain/dashboard"
@@ -49,9 +49,15 @@ def main():
             with open(saved_devices_path, 'r') as f:
                 saved_devices = json.load(f)
             
-            for dev_id in saved_devices:
-                print(f"Loading saved device: {dev_id}")
-                IoTDevice(env, dev_id, bridge, evaluator, is_malicious=False, is_faulty=False)
+            for dev in saved_devices:
+                if isinstance(dev, str):
+                    print(f"Loading saved device (legacy format): {dev}")
+                    IoTDevice(env, dev, bridge, evaluator, is_malicious=False, is_faulty=False, mac_address="UNKNOWN")
+                elif isinstance(dev, dict):
+                    dev_id = dev.get("device_id")
+                    mac_address = dev.get("mac_address", "UNKNOWN")
+                    print(f"Loading saved device: {dev_id} [{mac_address}]")
+                    IoTDevice(env, dev_id, bridge, evaluator, is_malicious=False, is_faulty=False, mac_address=mac_address)
         except Exception as e:
             print(f"Error loading saved devices: {e}")
     

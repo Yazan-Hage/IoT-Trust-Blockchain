@@ -35,7 +35,7 @@
                     <h3>Trusted Devices</h3>
                     <p class="stat-value text-green" id="trusted-devices">0</p>
                 </div>
-                <div class="stat-card glass-panel">
+                <div class="stat-card glass-panel" style="cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'" onclick="openBlacklistDetails()">
                     <h3>Isolated (Blacklisted)</h3>
                     <p class="stat-value text-red" id="isolated-devices">0</p>
                 </div>
@@ -59,8 +59,9 @@
                     
                     <div style="display: flex; gap: 0.5rem; align-items: center;">
                         <label for="new-device-id" style="font-weight: 600;">New Device:</label>
-                        <input type="text" id="new-device-id" placeholder="e.g. dev_sensor4" style="padding: 0.5rem; border-radius: 8px; border: 1px solid var(--border-color); background: rgba(0,0,0,0.3); color: white; width: 150px;">
-                        <button onclick="addDevice()" style="padding: 0.5rem 1rem; border-radius: 8px; border: none; background: var(--accent-green); color: white; cursor: pointer; font-weight: 600;">➕ Add</button>
+                        <input type="text" id="new-device-id" placeholder="ID (e.g. sensor4)" style="padding: 0.5rem; border-radius: 8px; border: 1px solid var(--border-color); background: rgba(0,0,0,0.3); color: white; width: 120px;">
+                        <input type="text" id="new-device-mac" placeholder="MAC (Optional)" style="padding: 0.5rem; border-radius: 8px; border: 1px solid var(--border-color); background: rgba(0,0,0,0.3); color: white; width: 140px; font-family: monospace;">
+                        <button onclick="addDevice()" style="padding: 0.5rem 1rem; border-radius: 8px; border: none; background: var(--accent-green); color: white; cursor: pointer; font-weight: 600;"><i class="fa-solid fa-plus"></i> Add</button>
                     </div>
                 </div>
             </section>
@@ -173,6 +174,35 @@
                 <button onclick="restoreDeviceFromModal()" style="width: 100%; padding: 0.8rem; border-radius: 8px; border: none; background: var(--accent-green); color: white; cursor: pointer; font-size: 1rem; font-weight: bold; display: flex; align-items: center; justify-content: center; gap: 10px;">
                     <i class="fa-solid fa-rotate-right"></i> Restore Device
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Blacklisted Devices Modal -->
+    <div id="blacklist-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); backdrop-filter: blur(5px); z-index: 1001; justify-content: center; align-items: center;">
+        <div class="glass-panel" style="width: 90%; max-width: 700px; max-height: 80vh; display: flex; flex-direction: column; position: relative; border-top: 4px solid #ef4444;">
+            <button onclick="closeBlacklistDetails()" style="position: absolute; top: 1rem; right: 1rem; background: transparent; border: none; color: white; font-size: 1.5rem; cursor: pointer; transition: 0.3s; opacity: 0.7;">&times;</button>
+            <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 1.5rem; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 1rem;">
+                <i class="fa-solid fa-ban" style="font-size: 2rem; color: #ef4444;"></i>
+                <div>
+                    <h2 style="margin: 0; color: #fff; font-size: 1.5rem;">Isolated Devices Report</h2>
+                    <span style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 5px; display: inline-block;">Detailed list of all blacklisted devices</span>
+                </div>
+            </div>
+            
+            <div class="table-container" style="flex-grow: 1; overflow-y: auto;">
+                <table style="width: 100%; text-align: left; border-collapse: collapse;">
+                    <thead>
+                        <tr>
+                            <th style="padding: 0.5rem; border-bottom: 1px solid var(--border-color); color: var(--text-secondary);">Device ID</th>
+                            <th style="padding: 0.5rem; border-bottom: 1px solid var(--border-color); color: var(--text-secondary);">Reason for Isolation</th>
+                            <th style="padding: 0.5rem; border-bottom: 1px solid var(--border-color); color: var(--text-secondary);">Exact Time (Real Time)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="blacklist-modal-body">
+                        <!-- Rows injected via JS -->
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>

@@ -2,14 +2,19 @@ import simpy
 import random
 
 class IoTDevice:
-    def __init__(self, env, device_id, bridge, evaluator, is_malicious=False, is_faulty=False):
+    def __init__(self, env, device_id, bridge, evaluator, is_malicious=False, is_faulty=False, mac_address="00:00:00:00:00:00"):
         self.env = env
         self.device_id = device_id
+        self.mac_address = mac_address
         self.bridge = bridge
         self.evaluator = evaluator
         self.is_malicious = is_malicious
         self.is_faulty = is_faulty
         self.battery = random.uniform(50.0, 100.0)
+        
+        # Register MAC with the Trust Evaluator Firewall
+        if hasattr(self.evaluator, 'register_device'):
+            self.evaluator.register_device(device_id, mac_address)
         
         # Register on blockchain
         self.bridge.register_device(device_id)
@@ -59,6 +64,7 @@ class IoTDevice:
             # Simulate JSON payload
             payload = {
                 "device_id": self.device_id,
+                "mac_address": self.mac_address,
                 "temperature": data,
                 "timestamp": self.env.now,
                 "battery": round(self.battery, 1)
@@ -66,7 +72,7 @@ class IoTDevice:
             
             # Malicious device frequently sends an injection or bad type or bad schema for demonstration
             if self.is_malicious and random.random() < 0.8:
-                attack_type = random.choice(['sql_injection', 'bad_type', 'missing_field', 'out_of_bounds'])
+                attack_type = random.choice(['sql_injection', 'bad_type', 'missing_field', 'out_of_bounds', 'identity_spoofing'])
                 if attack_type == 'sql_injection':
                     payload["temperature"] = "DROP TABLE device_logs;"
                 elif attack_type == 'bad_type':
@@ -76,6 +82,9 @@ class IoTDevice:
                     payload["command"] = "hack_network"
                 elif attack_type == 'out_of_bounds':
                     payload["temperature"] = 999999.0
+                elif attack_type == 'identity_spoofing':
+                    # Pretend to be a trusted device but with wrong MAC!
+                    payload["device_id"] = "dev_normal"
                     
             payload_str = json.dumps(payload)
             print(f"[{self.env.now}] Device {self.device_id} sending payload: {payload_str}")
