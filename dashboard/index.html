@@ -18,16 +18,21 @@
                 <div class="glow-orb"></div>
                 <h1>Blockchain Trust <span>Manager</span></h1>
             </div>
-            <div class="status-indicator">
-                <span class="status-dot live"></span>
-                <span class="status-text">Network: LIVE (127.0.0.1)</span>
+            <div style="display: flex; gap: 15px; align-items: center;">
+                <div class="status-indicator">
+                    <span class="status-dot live"></span>
+                    <span class="status-text">Network: LIVE (127.0.0.1)</span>
+                </div>
+                <button id="logoutBtn" style="background: rgba(255,50,50,0.2); color: #ff6b6b; border: 1px solid #ff6b6b; padding: 5px 15px; border-radius: 6px; cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 8px;">
+                    <i class="fas fa-sign-out-alt"></i> Logout
+                </button>
             </div>
         </header>
 
         <main class="dashboard-main">
             <!-- Top Stats Row -->
             <section class="stats-row">
-                <div class="stat-card glass-panel">
+                <div class="stat-card glass-panel" onclick="openAllDevicesModal()" style="cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
                     <h3>Total Devices</h3>
                     <p class="stat-value" id="total-devices">0</p>
                 </div>
@@ -157,6 +162,10 @@
 
             <div style="background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem;">
                 <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                    <span style="color: var(--text-secondary);">MAC Address:</span>
+                    <span id="modal-dev-mac-address" style="font-weight: bold; color: var(--accent-green); font-family: monospace;">Loading...</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
                     <span style="color: var(--text-secondary);">Last Temperature:</span>
                     <span id="modal-dev-temp" style="font-weight: bold; color: #fff;">0 °C</span>
                 </div>
@@ -210,6 +219,30 @@
     <!-- Toast Notifications Container -->
     <div id="toast-container" style="position: fixed; top: 20px; right: 20px; z-index: 2000; display: flex; flex-direction: column; gap: 10px;"></div>
 
+    <!-- All Devices Modal -->
+    <div id="all-devices-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); backdrop-filter: blur(5px); z-index: 1002; justify-content: center; align-items: center;">
+        <div class="glass-panel" style="width: 90%; max-width: 600px; max-height: 80vh; display: flex; flex-direction: column; padding: 2rem; position: relative; border-top: 4px solid #3b82f6;">
+            <button onclick="closeAllDevicesModal()" style="position: absolute; top: 1rem; right: 1rem; background: transparent; border: none; color: white; font-size: 1.5rem; cursor: pointer; transition: 0.3s; opacity: 0.7;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.7'">&times;</button>
+            <h2 style="margin-top: 0; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 10px;">
+                <i class="fa-solid fa-microchip" style="color: #3b82f6;"></i> Network Devices Inventory
+            </h2>
+            
+            <div style="flex-grow: 1; overflow-y: auto; padding-right: 10px;">
+                <table class="logs-table">
+                    <thead>
+                        <tr>
+                            <th style="padding: 1rem; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.1);">Device ID</th>
+                            <th style="padding: 1rem; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.1);">MAC Address</th>
+                        </tr>
+                    </thead>
+                    <tbody id="all-devices-body">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    
     <script src="app.js"></script>
 </body>
 </html>

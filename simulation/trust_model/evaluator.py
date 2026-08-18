@@ -3,6 +3,11 @@ class TrustEvaluator:
         self.bridge = bridge
         self.reputation_scores = {}
         self.device_macs = {} # Registry for MAC address authentication
+        self.last_battery = {} # Track last known battery levels
+        self.rate_limit = {} # {dev_id: {"last_step": 0, "count": 0}}
+        self.ddos_strikes = {} # {dev_id: int}
+        self.temp_bans = {} # {dev_id: expire_timestamp}
+        self.isolation_reasons = {} # {dev_id: reason_string}
         self.history = []
         self.MAX_REP = 100
         self.MIN_REP = 0
@@ -13,6 +18,7 @@ class TrustEvaluator:
         
         import os
         import sqlite3
+        import json
         
         # Dynamic path resolution to find the dashboard folder relative to this file
         current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +27,15 @@ class TrustEvaluator:
         
         if not os.path.exists(self.dashboard_dir):
             os.makedirs(self.dashboard_dir, exist_ok=True)
+            
+        # Load persisted isolation reasons if they exist
+        reasons_file = os.path.join(self.dashboard_dir, "isolation_reasons.json")
+        if os.path.exists(reasons_file):
+            try:
+                with open(reasons_file, "r") as f:
+                    self.isolation_reasons = json.load(f)
+            except:
+                pass
                     
         self.db_path = os.path.join(self.dashboard_dir, "system_logs.db")
         self.init_db()
@@ -123,16 +138,22 @@ class TrustEvaluator:
         if device_id not in self.reputation_scores:
             self.reputation_scores[device_id] = 20 # Show a low score initially if we just discovered it
             
+        if battery > 0:
+            self.last_battery[device_id] = battery
+        else:
+            battery = self.last_battery.get(device_id, 0.0)
+            
+        reason = self.isolation_reasons.get(device_id, "Isolated (Unknown Reason)")
         self.history.append({
             "timestamp": timestamp,
             "device_id": device_id,
             "data": 0.0, # Dummy data
             "reputation": self.reputation_scores[device_id],
             "isolated": True,
-            "event_type": "Normal",
+            "event_type": reason,
             "battery": battery
         })
-        self.log_to_db(timestamp, device_id, 0.0, self.reputation_scores[device_id], True, "Normal")
+        self.log_to_db(timestamp, device_id, 0.0, self.reputation_scores[device_id], True, reason)
         self.save_dashboard_data()
 
     def receive_payload(self, payload_str):
@@ -145,6 +166,27 @@ class TrustEvaluator:
         except json.JSONDecodeError:
             print("🚨 [FIREWALL] Invalid JSON payload dropped!")
             return
+            
+        current_time = payload.get("timestamp", 0)
+        self.check_temp_bans(current_time)
+        
+        dev_id = payload.get("device_id", "Unknown")
+        if dev_id != "Unknown":
+            if dev_id not in self.rate_limit:
+                self.rate_limit[dev_id] = {"last_step": 0, "count": 0}
+                
+            if self.rate_limit[dev_id]["last_step"] == current_time:
+                self.rate_limit[dev_id]["count"] += 1
+            else:
+                self.rate_limit[dev_id]["last_step"] = current_time
+                self.rate_limit[dev_id]["count"] = 1
+                
+            if self.rate_limit[dev_id]["count"] > 2:
+                # Prevent multiple strikes in the same timestamp
+                if self.rate_limit[dev_id].get("handled_ddos_step") != current_time:
+                    self.rate_limit[dev_id]["handled_ddos_step"] = current_time
+                    self.handle_ddos(dev_id, current_time, payload.get("battery", 0.0))
+                return
 
         # 2. Schema Check
         required_keys = {"device_id", "mac_address", "temperature", "timestamp"}
@@ -188,13 +230,13 @@ class TrustEvaluator:
         ts = payload["timestamp"]
         batt = payload.get("battery", 0.0)
 
-        # 3. Type Check
+        # 4. Type Check
         if not isinstance(temp, (int, float)) or isinstance(temp, bool):
             print(f"🚨 [FIREWALL] Type mismatch (SQL Injection/String) from {dev_id}: {temp}. Dropping payload.")
             self.penalize_and_isolate(dev_id, ts, "Security Breach: Data Type Mismatch", batt)
             return
 
-        # 4. Physical Bounds Check
+        # 5. Physical Bounds Check
         if temp < -50.0 or temp > 150.0:
             print(f"🚨 [FIREWALL] Impossible physical value ({temp}) from {dev_id}. Dropping payload.")
             self.penalize_and_isolate(dev_id, ts, "Security Breach: Physical Bounds Violation", batt)
@@ -210,10 +252,16 @@ class TrustEvaluator:
         if device_id not in self.reputation_scores:
             self.reputation_scores[device_id] = self.INITIAL_REP
             
+        if battery > 0:
+            self.last_battery[device_id] = battery
+        else:
+            battery = self.last_battery.get(device_id, 0.0)
+            
         # Huge penalty for firewall violation
         self.reputation_scores[device_id] = self.MIN_REP
         print(f"[Evaluator] Device {device_id} penalized to MIN_REP due to firewall violation: {reason}")
         self.bridge.update_reputation(device_id, self.MIN_REP)
+        self.isolation_reasons[device_id] = reason
         
         # Log it
         isolated_status = self.bridge.is_device_isolated(device_id)
@@ -233,6 +281,11 @@ class TrustEvaluator:
         self.process_external_inputs()
         if device_id not in self.reputation_scores:
             self.reputation_scores[device_id] = self.INITIAL_REP
+            
+        if battery > 0:
+            self.last_battery[device_id] = battery
+        else:
+            battery = self.last_battery.get(device_id, 0.0)
 
         current_rep = self.reputation_scores[device_id]
         
@@ -249,6 +302,9 @@ class TrustEvaluator:
             print(f"[Evaluator] Device {device_id} reputation updated to {new_rep}")
             # Update smart contract
             self.bridge.update_reputation(device_id, new_rep)
+
+        if self.reputation_scores[device_id] < 30 and device_id not in self.isolation_reasons:
+            self.isolation_reasons[device_id] = "Repeated Anomalous Data (Reputation below threshold)"
             
         # Log to history
         isolated_status = self.bridge.is_device_isolated(device_id)
@@ -267,14 +323,68 @@ class TrustEvaluator:
     def save_dashboard_data(self):
         import json
         import os
+        dashboard_dir = self.dashboard_dir
         
-        # Dynamic path resolution to find the dashboard folder relative to this file
-        current_dir = os.path.dirname(os.path.abspath(__file__))
-        project_dir = os.path.dirname(os.path.dirname(current_dir))
-        dashboard_dir = os.path.join(project_dir, "dashboard")
-        
-        if not os.path.exists(dashboard_dir):
-            os.makedirs(dashboard_dir, exist_ok=True)
-                    
         with open(os.path.join(dashboard_dir, "dashboard_data.json"), "w") as f:
             json.dump(self.history, f)
+            
+        with open(os.path.join(dashboard_dir, "device_macs.json"), "w") as f:
+            json.dump(self.device_macs, f)
+            
+        with open(os.path.join(dashboard_dir, "isolation_reasons.json"), "w") as f:
+            json.dump(self.isolation_reasons, f)
+
+    def check_temp_bans(self, current_time):
+        expired = []
+        for dev_id, expire_time in self.temp_bans.items():
+            if current_time >= expire_time:
+                expired.append(dev_id)
+                
+        for dev_id in expired:
+            print(f"✅ [FIREWALL] Temporary ban expired for {dev_id}. Restoring...")
+            del self.temp_bans[dev_id]
+            self.reputation_scores[dev_id] = 60
+            self.bridge.update_reputation(dev_id, 60)
+            self.isolation_reasons.pop(dev_id, None)
+            
+            self.history.append({
+                "timestamp": current_time,
+                "device_id": dev_id,
+                "data": 0.0,
+                "reputation": 60,
+                "isolated": False,
+                "event_type": "Ban Lifted",
+                "battery": self.last_battery.get(dev_id, 0.0)
+            })
+            self.save_dashboard_data()
+
+    def handle_ddos(self, device_id, timestamp, battery):
+        if device_id not in self.ddos_strikes:
+            self.ddos_strikes[device_id] = 0
+            
+        self.ddos_strikes[device_id] += 1
+        
+        if self.ddos_strikes[device_id] == 1:
+            print(f"🚨 [FIREWALL] DDoS Attack from {device_id}! Strike 1: Temporary Ban for 5 steps.")
+            self.temp_bans[device_id] = timestamp + 5
+            self.reputation_scores[device_id] = 29
+            self.bridge.update_reputation(device_id, 29)
+            self.isolation_reasons[device_id] = "Security Breach: DDoS Attack (Strike 1 - Temp Isolated)"
+            
+            if battery > 0: self.last_battery[device_id] = battery
+            self.history.append({
+                "timestamp": timestamp,
+                "device_id": device_id,
+                "data": 0.0,
+                "reputation": 29,
+                "isolated": True,
+                "event_type": "Security Breach: DDoS Attack (Strike 1 - Temp Isolated)",
+                "battery": battery
+            })
+            self.save_dashboard_data()
+        else:
+            print(f"🚨 [FIREWALL] DDoS Attack from {device_id}! Strike 2: Permanent Ban.")
+            self.penalize_and_isolate(device_id, timestamp, "Security Breach: DDoS Attack (Strike 2 - Permanent Ban)", battery)
+
+
+

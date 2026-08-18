@@ -2,7 +2,7 @@ import simpy
 import random
 
 class IoTDevice:
-    def __init__(self, env, device_id, bridge, evaluator, is_malicious=False, is_faulty=False, mac_address="00:00:00:00:00:00"):
+    def __init__(self, env, device_id, bridge, evaluator, is_malicious=False, is_faulty=False, mac_address='00:00:00:00:00:00'):
         self.env = env
         self.device_id = device_id
         self.mac_address = mac_address
@@ -10,7 +10,7 @@ class IoTDevice:
         self.evaluator = evaluator
         self.is_malicious = is_malicious
         self.is_faulty = is_faulty
-        self.battery = random.uniform(50.0, 100.0)
+        self.battery = 100.0
         
         # Register MAC with the Trust Evaluator Firewall
         if hasattr(self.evaluator, 'register_device'):
@@ -25,6 +25,10 @@ class IoTDevice:
     def generate_data(self):
         base_temp = 25.0
         
+        # ACT NORMAL until step 15
+        if self.env.now < 15:
+            return base_temp + random.uniform(-1.0, 1.0)
+            
         if self.is_malicious:
             # Random high noise for malicious
             return base_temp + random.uniform(20.0, 50.0)
@@ -54,14 +58,14 @@ class IoTDevice:
 
             data = self.generate_data()
             
-            # Consume battery
-            self.battery -= random.uniform(0.5, 2.5) # drain fast enough to see changes in UI
+                        # Consume battery (slowed down: drops approx 1% every 5 steps)
+            self.battery -= random.uniform(0.1, 0.3)
             if self.battery < 0:
                 self.battery = 0.0
             
             import json
             
-            # Simulate JSON payload
+                        # Simulate JSON payload
             payload = {
                 "device_id": self.device_id,
                 "mac_address": self.mac_address,
@@ -70,16 +74,20 @@ class IoTDevice:
                 "battery": round(self.battery, 1)
             }
             
-            # Malicious device frequently sends an injection or bad type or bad schema for demonstration
-            if self.is_malicious and random.random() < 0.8:
-                attack_type = random.choice(['sql_injection', 'bad_type', 'missing_field', 'out_of_bounds', 'identity_spoofing'])
-                if attack_type == 'sql_injection':
-                    payload["temperature"] = "DROP TABLE device_logs;"
-                elif attack_type == 'bad_type':
-                    payload["temperature"] = "twenty-five"
-                elif attack_type == 'missing_field':
-                    del payload["temperature"]
-                    payload["command"] = "hack_network"
+            # Attack logic delayed until step 15 to allow dashboard demonstration of normal state
+            attack_type = 'normal'
+            if self.env.now >= 15:
+                if self.is_faulty and random.random() < 0.3:
+                    attack_type = 'ddos'
+                elif self.is_malicious and random.random() < 0.8:
+                    attack_type = random.choice(['sql_injection', 'bad_type', 'missing_field', 'out_of_bounds', 'identity_spoofing'])
+                    if attack_type == 'sql_injection':
+                        payload["temperature"] = "DROP TABLE device_logs;"
+                    elif attack_type == 'bad_type':
+                        payload["temperature"] = "twenty-five"
+                    elif attack_type == 'missing_field':
+                        del payload["temperature"]
+                        payload["command"] = "hack_network"
                 elif attack_type == 'out_of_bounds':
                     payload["temperature"] = 999999.0
                 elif attack_type == 'identity_spoofing':
@@ -87,10 +95,15 @@ class IoTDevice:
                     payload["device_id"] = "dev_normal"
                     
             payload_str = json.dumps(payload)
-            print(f"[{self.env.now}] Device {self.device_id} sending payload: {payload_str}")
             
             # Send payload to evaluator's firewall
-            if hasattr(self.evaluator, 'receive_payload'):
-                self.evaluator.receive_payload(payload_str)
-            else:
-                self.evaluator.evaluate_data(self.device_id, data, self.env.now)
+            # If DDoS, send 5 times instantly
+            send_count = 5 if attack_type == 'ddos' else 1
+            for _ in range(send_count):
+                print(f"[{self.env.now}] Device {self.device_id} sending payload: {payload_str}")
+                if hasattr(self.evaluator, 'receive_payload'):
+                    self.evaluator.receive_payload(payload_str)
+                else:
+                    self.evaluator.evaluate_data(self.device_id, data, self.env.now)
+
+

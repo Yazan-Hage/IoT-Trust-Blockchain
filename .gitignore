@@ -19,3 +19,11 @@ env/
 # OS
 .DS_Store
 Thumbs.db
+# Runtime State Files
+dashboard/*.json
+dashboard/*.db
+commands.json
+fix_*.py
+pres.mp3
+script.py
+seed_admin.py

@@ -4,6 +4,24 @@ const CHART_COLORS = {
     malicious: '#ef4444'
 };
 
+const DYNAMIC_COLORS = [
+    '#a855f7', '#10b981', '#f43f5e', '#f97316', 
+    '#8b5cf6', '#06b6d4', '#eab308', '#14b8a6',
+    '#ec4899', '#6366f1', '#84cc16', '#0ea5e9'
+];
+
+function getColorForDevice(devId) {
+    if (devId === 'dev_normal') return CHART_COLORS.normal;
+    if (devId.includes('faulty')) return CHART_COLORS.faulty;
+    if (devId.includes('malicious')) return CHART_COLORS.malicious;
+    
+    let hash = 0;
+    for (let i = 0; i < devId.length; i++) {
+        hash = devId.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    return DYNAMIC_COLORS[Math.abs(hash) % DYNAMIC_COLORS.length];
+}
+
 let reputationChart = null;
 
 async function fetchDashboardData() {
@@ -18,7 +36,7 @@ async function fetchDashboardData() {
     }
 }
 
-let lastAlertedTimestamp = -1;
+let lastAlertedEventType = {};
 
 function showToast(title, message, isError = false) {
     const container = document.getElementById('toast-container');
@@ -69,19 +87,25 @@ function processData(history) {
             isolated: entry.isolated,
             lastData: entry.data,
             lastTime: entry.timestamp,
-            battery: entry.battery || 0.0
+            battery: entry.battery || 0.0,
+            event_type: entry.event_type || 'Normal'
         };
 
         // Prepare chart data
         if (!chartData[devId]) chartData[devId] = [];
         chartData[devId].push({ x: entry.timestamp, y: entry.reputation });
-        
-        // Detect Security Breach
-        if (entry.event_type && entry.event_type.includes("Security Breach")) {
-            if (entry.timestamp > lastAlertedTimestamp) {
-                showToast("SECURITY BREACH DETECTED", `Device ${devId} attempted an attack: ${entry.event_type.replace('Security Breach: ', '')}. Device isolated immediately!`, true);
-                lastAlertedTimestamp = entry.timestamp;
+    });
+
+    // Detect Security Breaches and show Toasts (only check the latest state to avoid duplicate loops)
+    Object.keys(latestState).forEach(devId => {
+        const state = latestState[devId];
+        if (state.event_type && state.event_type.includes("Security Breach")) {
+            if (lastAlertedEventType[devId] !== state.event_type) {
+                showToast("SECURITY BREACH DETECTED", `Device ${devId} attempted an attack: ${state.event_type.replace('Security Breach: ', '')}. Device isolated immediately!`, true);
+                lastAlertedEventType[devId] = state.event_type;
             }
+        } else if (!state.isolated) {
+            lastAlertedEventType[devId] = null; // reset if restored
         }
     });
 
@@ -113,8 +137,16 @@ function updateDeviceCards(latestState) {
     Object.keys(latestState).sort().forEach(devId => {
         const state = latestState[devId];
         const isIsolated = state.isolated;
-        const statusClass = isIsolated ? 'status-isolated' : 'status-trusted';
-        const statusText = isIsolated ? 'ISOLATED' : 'TRUSTED';
+        
+        let statusClass = isIsolated ? 'status-isolated' : 'status-trusted';
+        let statusText = isIsolated ? 'ISOLATED' : 'TRUSTED';
+        
+        // Show Strike 1 instead of ISOLATED if it's a temp ban
+        if (isIsolated && state.event_type && state.event_type.includes("Strike 1")) {
+            statusClass = 'status-warning'; // Orange warning style
+            statusText = 'STRIKE 1';
+        }
+        
         const repColor = isIsolated ? 'text-red' : 'text-green';
 
         let footerContent = `
@@ -202,10 +234,8 @@ function updateTable(history) {
 function updateChart(chartData) {
     const ctx = document.getElementById('reputationChart').getContext('2d');
     
-    const datasets = Object.keys(chartData).map(devId => {
-        let color = CHART_COLORS.normal;
-        if (devId.includes('faulty')) color = CHART_COLORS.faulty;
-        if (devId.includes('malicious')) color = CHART_COLORS.malicious;
+        const datasets = Object.keys(chartData).map(devId => {
+        let color = getColorForDevice(devId);
 
         return {
             label: devId,
@@ -336,18 +366,18 @@ async function addDevice() {
     }
 
     try {
-        const response = await fetch('/api/add_device', {
+                        const response = await fetch('/api/add_device', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ device_id: devId, mac_address: macAddress })
         });
         const result = await response.json();
-        if (result.success) {
-            showToast("Success", `Device ${devId} [${macAddress}] added to the network!`);
+        if (response.ok && result.success) {
+            showToast("Success", "Device " + devId + " [" + macAddress + "] added to the network!");
             document.getElementById('new-device-id').value = '';
             document.getElementById('new-device-mac').value = '';
         } else {
-            showToast("Error", 'Failed to add device.', true);
+            showToast("Error", result.error || 'Failed to add device.', true);
         }
     } catch (e) {
         showToast("Error", 'Error connecting to backend.', true);
@@ -357,7 +387,7 @@ async function addDevice() {
 // Device Details Modal Functions
 let currentModalDevice = null;
 
-function openDeviceDetails(devId) {
+async function openDeviceDetails(devId) {
     if (!window.latestState || !window.latestState[devId]) return;
     
     currentModalDevice = devId;
@@ -365,6 +395,16 @@ function openDeviceDetails(devId) {
     const events = (window.lastHistory || []).filter(h => h.device_id === devId).length;
     
     document.getElementById('modal-dev-id').innerText = devId;
+    document.getElementById('modal-dev-mac-address').innerText = "Loading...";
+    
+    // Fetch MAC address
+    try {
+        const response = await fetch('/api/device_macs');
+        const macs = await response.json();
+        document.getElementById('modal-dev-mac-address').innerText = macs[devId] || "Unknown";
+    } catch (e) {
+        document.getElementById('modal-dev-mac-address').innerText = "Error";
+    }
     
     const statusSpan = document.getElementById('modal-dev-status');
     if (state.isolated) {
@@ -423,7 +463,7 @@ async function openBlacklistDetails() {
         } else {
             isolatedDevices.forEach(devId => {
                 // Find the latest log for this device that caused isolation (or just the latest log where it is isolated)
-                const devLogs = logs.filter(l => l.device_id === devId && l.is_isolated).reverse();
+                const devLogs = logs.filter(l => l.device_id === devId && l.is_isolated);
                 let reason = "Unknown Violation";
                 let exactTime = "Unknown Time";
                 
@@ -612,3 +652,46 @@ async function exportToPDF() {
         alert("Failed to export PDF");
     }
 }
+
+async function openAllDevicesModal() {
+    document.getElementById('all-devices-modal').style.display = 'flex';
+    const tbody = document.getElementById('all-devices-body');
+    tbody.innerHTML = '<tr><td colspan="2" style="text-align: center; padding: 2rem;">Loading devices...</td></tr>';
+    
+    try {
+        const response = await fetch('/api/device_macs');
+        const macs = await response.json();
+        
+        tbody.innerHTML = '';
+        if (Object.keys(macs).length === 0) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align: center; padding: 2rem; color: var(--text-secondary);">No devices found</td></tr>';
+            return;
+        }
+        
+        for (const [devId, macAddress] of Object.entries(macs)) {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td style="padding: 1rem; border-bottom: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #fff;">
+                    <i class="fa-solid fa-server" style="color: var(--accent-blue); margin-right: 8px;"></i> ${devId}
+                </td>
+                <td style="padding: 1rem; border-bottom: 1px solid rgba(255,255,255,0.1); font-family: monospace; color: var(--accent-green);">
+                    ${macAddress}
+                </td>
+            `;
+            tbody.appendChild(tr);
+        }
+    } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="2" style="text-align: center; padding: 2rem; color: #ef4444;">Failed to load devices</td></tr>';
+    }
+}
+
+function closeAllDevicesModal() {
+    document.getElementById('all-devices-modal').style.display = 'none';
+}
+
+
+// Logout Handlerm
+document.getElementById('logoutBtn')?.addEventListener('click', async () => { try { await fetch('/api/logout', {method: 'POST'}); window.location.href = '/login'; } catch(e) { console.error(e); } });
+
+
+
